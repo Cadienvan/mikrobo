@@ -1,26 +1,46 @@
-import ollama, { Message, Tool } from "ollama";
-import * as fs from "node:fs/promises";
-import * as path from "node:path";
-import { exec } from "node:child_process";
-import { promisify } from "node:util";
+import { Message } from "ollama";
 import * as readline from "node:readline/promises";
+import { MODEL, runSteps } from "./agents/run-steps.js";
+import { MAIN_AGENT_ID, POLL_INTERVAL_MS, toConversationMessage } from "./agents/mailbox.js";
+import { drainMainInbox } from "./agents/registry.js";
 import tools from './tools/index.js';
 
-const execAsync = promisify(exec);
-const MODEL = process.env.OLLAMA_MODEL || "gemma4:e2b-mlx"; // Cambia in base alla tua RAM
 const WORKSPACE = process.cwd();
-const MAX_OUTPUT_CHARS = 6000;
 
-async function runTool(
-  name: string,
-  args: Record<string, any>,
+// Waits for the user's input, but gives up as soon as a sub-agent writes to main.
+async function waitForInputOrAgents(
   rl: readline.Interface
-): Promise<string> {
-  if (tools.hasOwnProperty(name)) {
-    return await tools[name].exec(args, rl);
+): Promise<{ input?: string; received: Message[] }> {
+  const received: Message[] = [];
+  const controller = new AbortController();
+  let polling = false;
+
+  const timer = setInterval(async () => {
+    if (polling) return;
+    polling = true;
+    try {
+      const incoming = await drainMainInbox();
+      if (incoming.length) {
+        for (const message of incoming) {
+          console.log(`\n[${message.from} → ${message.to}] ${message.content}`);
+          received.push(toConversationMessage(message));
+        }
+        controller.abort();
+      }
+    } finally {
+      polling = false;
+    }
+  }, POLL_INTERVAL_MS);
+
+  try {
+    const input = await rl.question("\nTu: ", { signal: controller.signal });
+    return { input, received };
+  } catch (err: any) {
+    if (err.name !== "AbortError") throw err;
+    return { received };
+  } finally {
+    clearInterval(timer);
   }
-  
-  throw new Error(`Tool sconosciuto: ${name}`);
 }
 
 async function main() {
@@ -33,6 +53,8 @@ async function main() {
         "Sei un coding agent locale che opera in un loop. " +
         "Usa i tool a tua disposizione quando necessario. " +
         "Non conosci la data odierna: per qualsiasi domanda su date (oggi, ieri, domani...) usa sempre il tool date. " +
+        "Puoi delegare compiti in parallelo con agent_spawn: i messaggi dei sub-agent arrivano come messaggi " +
+        "\"[messaggio da agent-N]\" e puoi rispondere con agent_send. " +
         "Quando hai completato il compito, rispondi all'utente in modo conciso.",
     },
   ];
@@ -40,58 +62,29 @@ async function main() {
   console.log(`Harness Ollama (${MODEL}) attivo in: ${WORKSPACE}`);
 
   while (true) {
-    const input = await rl.question("\nTu: ");
-    if (!input.trim()) continue;
+    const { input, received } = await waitForInputOrAgents(rl);
 
-    messages.push({ role: "user", content: input });
-
-    // Guardia anti-loop infinito (i modelli piccoli a volte si incantano)
-    let steps = 0;
-    const MAX_STEPS = 12;
-
-    while (steps < MAX_STEPS) {
-      steps++;
-
-      const response = await ollama.chat({
-        model: MODEL,
-        messages,
-        tools: Object.values(tools),
-        options: {
-          num_ctx: 32768, // Fondamentale per non troncare i file letti!
-          temperature: 0.1, // Bassa temperatura = tool call molto più precise
-        },
-      });
-
-      // Aggiungiamo sempre la risposta dell'assistente alla cronologia
-      messages.push(response.message);
-
-      if (response.message.content) {
-        console.log(`\nAgente: ${response.message.content}`);
-      }
-
-      const toolCalls = response.message.tool_calls;
-      if (!toolCalls || toolCalls.length === 0) {
-        break; // Nessun tool richiesto: turno completato
-      }
-
-      for (const call of toolCalls) {
-        const { name, arguments: args } = call.function;
-        console.log(`  → Tool: ${name}(${JSON.stringify(args)})`);
-
-        try {
-          const result = await runTool(name, args, rl);
-          messages.push({ role: "tool", content: result });
-        } catch (err: any) {
-          // Restituiamo l'errore come risultato del tool così il modello può correggersi
-          messages.push({
-            role: "tool",
-            content: `ERRORE nell'esecuzione di ${name}: ${err.stderr || err.message}`,
-          });
-        }
-      }
+    if (input !== undefined) {
+      if (!input.trim()) continue;
+      messages.push({ role: "user", content: input });
     }
+    messages.push(...received);
 
-    if (steps >= MAX_STEPS) {
+    const { hitLimit } = await runSteps({
+      context: { agentId: MAIN_AGENT_ID },
+      messages,
+      tools,
+      rl,
+      label: "Agente",
+      beforeStep: async () => {
+        for (const message of await drainMainInbox()) {
+          console.log(`\n[${message.from} → ${message.to}] ${message.content}`);
+          messages.push(toConversationMessage(message));
+        }
+      },
+    });
+
+    if (hitLimit) {
       console.log("\n[Harness] Raggiunto il limite massimo di step consecutivi.");
     }
   }

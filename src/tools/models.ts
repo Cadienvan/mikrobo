@@ -17,8 +17,10 @@ type ToolArgs<P extends Properties, R extends keyof P> = {
   [K in Exclude<keyof P, R>]?: PropertyTypes[P[K]["type"]];
 };
 
+export type AgentContext = { agentId: string };
+
 export type AgentTool = Tool & {
-  exec: (args: Record<string, any>, rl: readline.Interface) => Promise<string>;
+  exec: (args: Record<string, any>, rl: readline.Interface, context: AgentContext) => Promise<string>;
 };
 
 export function defineTool<
@@ -28,7 +30,7 @@ export function defineTool<
   name: string;
   description: string;
   parameters: { properties: P; required?: R };
-  exec: (args: ToolArgs<P, R[number]>, rl: readline.Interface) => Promise<string>;
+  exec: (args: ToolArgs<P, R[number]>, rl: readline.Interface, context: AgentContext) => Promise<string>;
 }): AgentTool {
   const { name, description, parameters, exec } = definition;
   return {

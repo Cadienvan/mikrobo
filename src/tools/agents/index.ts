@@ -1,0 +1,12 @@
+import { AgentTool } from "#tools/models.js";
+import agentKill from "./kill.js";
+import agentList from "./list.js";
+import agentSend from "./send.js";
+import agentSpawn from "./spawn.js";
+
+export default {
+  agent_spawn: agentSpawn,
+  agent_send: agentSend,
+  agent_list: agentList,
+  agent_kill: agentKill,
+} as Record<string, AgentTool>;

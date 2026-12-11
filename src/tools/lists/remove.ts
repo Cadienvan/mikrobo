@@ -1,5 +1,5 @@
-import { defineTool } from "./models.js";
-import { readList, writeList } from "./list-storage.js";
+import { defineTool } from "#tools/models.js";
+import { readList, writeList } from "./storage.js";
 
 export default defineTool({
   name: "list_remove",

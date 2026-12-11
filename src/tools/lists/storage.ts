@@ -26,3 +26,8 @@ export async function writeList(name: string, items: string[]): Promise<void> {
   await fs.mkdir(DATA_DIR, { recursive: true });
   await fs.writeFile(listPath(name), JSON.stringify(items, null, 2));
 }
+
+export async function listNames(): Promise<string[]> {
+  const entries = await fs.readdir(DATA_DIR).catch(() => [] as string[]);
+  return entries.filter((entry) => entry.endsWith(".json")).map((entry) => entry.slice(0, -".json".length)).sort();
+}

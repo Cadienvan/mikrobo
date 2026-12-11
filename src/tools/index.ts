@@ -1,12 +1,12 @@
-import date from './date.js';
-import listAdd from './list-add.js';
-import listCreate from './list-create.js';
-import listRemove from './list-remove.js';
+import agents from './agents/index.js';
+import date from './date/index.js';
+import lists from './lists/index.js';
 import { AgentTool } from './models.js';
+import sleep from './sleep/index.js';
 
 export default {
   date,
-  list_create: listCreate,
-  list_add: listAdd,
-  list_remove: listRemove,
+  sleep,
+  ...lists,
+  ...agents,
 } as Record<string, AgentTool>;

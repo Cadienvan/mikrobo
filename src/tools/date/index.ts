@@ -1,4 +1,4 @@
-import { defineTool } from "./models.js";
+import { defineTool } from "#tools/models.js";
 
 export default defineTool({
   name: "date",
