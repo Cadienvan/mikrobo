@@ -126,6 +126,8 @@ export function renderRules(files: RuleFile[], maxChars = MAX_TOTAL_CHARS): stri
   return blocks.length ? [CONFLICT_NOTE, ...blocks].join("\n\n") : "";
 }
 
+export const RULES_TOOL_NOTE = "Folder rules (MIKROBO.md) found along the path are shown before the result the first time.";
+
 export const LAYER_NOTE =
   "Il risultato di un tool su file può iniziare con un blocco [regole: …]: sono le regole di quella cartella, e valgono come quelle sopra.";
 

@@ -3,6 +3,8 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { defineTool } from "#tools/models.js";
 import { WORKSPACE, resolvePath } from "./paths.js";
+import { withRules } from "../../rules/context.js";
+import { RULES_TOOL_NOTE } from "../../rules/rules.js";
 
 const MAX_MATCHES = 100;
 const MAX_LINE_CHARS = 240;
@@ -46,7 +48,7 @@ export default defineTool({
   description:
     "Searches text in files, recursively, and returns matching lines as path:line:text. " +
     "pattern is a POSIX extended regular expression (no \\d or \\w: use [0-9], [a-zA-Z_]). " +
-    "Files ignored by git, node_modules and binaries are skipped. Use it to find where something is before reading whole files.",
+    "Files ignored by git, node_modules and binaries are skipped. Use it to find where something is before reading whole files. " + RULES_TOOL_NOTE,
   parameters: {
     properties: {
       pattern: { type: "string", description: "Text or extended regular expression to find" },
@@ -56,7 +58,7 @@ export default defineTool({
     },
     required: ["pattern"],
   },
-  exec: async ({ pattern, path: target = ".", glob, ignore_case = false }, { signal }) => {
+  exec: async ({ pattern, path: target = ".", glob, ignore_case = false }, { agentId, signal }) => {
     if (!pattern) throw new Error("Indica il testo da cercare in pattern");
     const root = resolvePath(target);
     const stats = await fs.stat(root).catch(() => {
@@ -68,8 +70,9 @@ export default defineTool({
 
     const folder = path.relative(WORKSPACE, cwd);
     const lines = stdout.split("\n").filter(Boolean).map((line) => (folder ? `${folder}/` : "") + line.replace(/^\.\//, ""));
-    if (!lines.length) return "Nessun risultato";
+    if (!lines.length) return withRules(agentId, root, "Nessun risultato");
     const shown = lines.slice(0, MAX_MATCHES).map((line) => (line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS)}…` : line));
-    return lines.length > MAX_MATCHES ? `${shown.join("\n")}\n[primi ${MAX_MATCHES} risultati di ${lines.length}: restringi pattern, path o glob]` : shown.join("\n");
+    const result = lines.length > MAX_MATCHES ? `${shown.join("\n")}\n[primi ${MAX_MATCHES} risultati di ${lines.length}: restringi pattern, path o glob]` : shown.join("\n");
+    return withRules(agentId, root, result);
   },
 });
