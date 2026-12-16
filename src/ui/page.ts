@@ -43,6 +43,10 @@ export const PAGE = /* html */ String.raw`<!doctype html>
   #ctx { display: flex; align-items: center; gap: 8px; color: var(--mut); font-size: 12px; font-variant-numeric: tabular-nums; }
   #ctx .bar { width: 90px; height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
   #ctx .fill { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .todo { display: flex; align-items: center; gap: 8px; color: var(--mut); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .todo .bar { width: 90px; height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .todo .fill { height: 100%; width: 0; background: var(--ok); transition: width .3s; }
+  .agent .todo { padding-top: 2px; }
   #ctx.high .fill { background: var(--warn); } #ctx.full .fill { background: var(--bad); }
   #offline { color: var(--bad); font-size: 12px; }
 
@@ -227,6 +231,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
   <h1>MIKROBO</h1>
   <span id="workspace"></span>
   <button id="sid" title="Copia l'ID della sessione">sessione <code id="sidv">…</code></button>
+  <div id="todoMain" class="todo" hidden><div class="bar"><div class="fill"></div></div><span></span></div>
   <div id="ctx"><div class="bar"><div class="fill"></div></div><span></span></div>
   <span id="offline" role="status" hidden>Connessione persa, riprovo…</span>
   <span class="spacer"></span>
@@ -566,6 +571,16 @@ export const PAGE = /* html */ String.raw`<!doctype html>
       "\nTotale sessione, agenti inclusi: " + n(totals.input) + " in · " + n(totals.output) + " out";
   }
 
+  const SYMBOLS = { pending: "[ ]", doing: "[~]", done: "[x]" };
+  function renderTodo(box, items) {
+    const done = items.filter((i) => i.status === "done").length;
+    box.hidden = !items.length;
+    box.querySelector(".fill").style.width = (items.length ? done / items.length * 100 : 0) + "%";
+    box.querySelector("span").textContent = done + "/" + items.length;
+    box.title = items.map((i) => SYMBOLS[i.status] + " " + i.text).join("\n");
+  }
+  const todoMain = document.getElementById("todoMain");
+
   function agentCard(id, prompt, config) {
     if (agents.has(id)) return agents.get(id);
     activeEl.querySelector(".empty")?.remove();
@@ -590,6 +605,11 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     const reason = el("div", "reason");
     reason.hidden = true;
     header.append(reason);
+    const todo = el("div", "todo");
+    todo.hidden = true;
+    todo.append(el("div", "bar"), el("span"));
+    todo.firstChild.append(el("div", "fill"));
+    header.append(todo);
     const detail = el("div", "detail");
     const stop = el("button", "", "Ferma");
     stop.addEventListener("click", () => api("/api/agents/kill", { id }).catch(() => {}));
@@ -598,7 +618,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     card.append(header, detail);
     header.addEventListener("click", () => card.classList.toggle("open"));
     activeEl.prepend(card);
-    const entry = { id, card, state, wait, reason, stop, log, status: "running", thinking: false };
+    const entry = { id, card, state, wait, reason, todo, stop, log, status: "running", thinking: false };
     agents.set(id, entry);
     return entry;
   }
@@ -628,6 +648,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
       const entry = agentCard(e.agent, e.text, { model: e.to || "", ...e.data });
       return void refreshAgent(entry);
     }
+    if (e.kind === "todo") return renderTodo(e.agent === "main" ? todoMain : agentCard(e.agent).todo, e.data.items);
     if (e.kind === "tool_result") return addToolResult(e);
     if (e.kind === "config") return;
     if (e.kind === "answer") {
@@ -1110,6 +1131,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     document.getElementById("doneCount").textContent = "0";
     agents.clear(); calls.clear(); thinkingEls.clear(); partials.clear();
     totals.input = 0; totals.output = 0;
+    renderTodo(todoMain, []);
     approvalsKey = "";
     approvalsEl.replaceChildren();
     questionsEl.replaceChildren();

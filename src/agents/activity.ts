@@ -17,7 +17,8 @@ export type ActivityKind =
   | "command"
   | "config"
   | "thinking"
-  | "usage";
+  | "usage"
+  | "todo";
 
 export type ActivityEvent = {
   ts: string;
