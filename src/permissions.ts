@@ -9,7 +9,10 @@ export type PermissionRequest = { agentId: string; signal: AbortSignal } & (
   | { action: "run_code"; runner: string; target: string; args: string[] }
   | { action: "bash"; command: string }
   | { action: "web_fetch"; url: string; host: string }
+  | { action: "mcp"; server: string; tool: string; args: Record<string, unknown> }
 );
+
+const MCP_DETAIL_CHARS = 1500;
 
 export type Decision = { allow: true } | { allow: false; reason: string };
 
@@ -55,12 +58,21 @@ async function evaluate(request: PermissionRequest): Promise<Verdict> {
       };
     case "web_fetch":
       return { ask: true, title: `leggere una pagina di ${request.host}`, detail: request.url, allowAlways: true };
+    case "mcp": {
+      const args = JSON.stringify(request.args ?? {}, null, 2);
+      const detail = args.length > MCP_DETAIL_CHARS ? `${args.slice(0, MCP_DETAIL_CHARS)}\n[…]` : args;
+      return { ask: true, title: `chiamare il tool MCP ${request.server}: ${request.tool}`, detail, allowAlways: true };
+    }
   }
 }
 
-// Ciò che copre un "sempre": l'azione, o per le pagine web il singolo dominio.
+// Ciò che copre un "sempre": l'azione, o per le pagine web il singolo dominio, o per MCP il singolo tool di un server.
 const alwaysKey = (request: PermissionRequest): string =>
-  request.action === "web_fetch" ? `web_fetch:${request.host}` : request.action;
+  request.action === "web_fetch"
+    ? `web_fetch:${request.host}`
+    : request.action === "mcp"
+      ? `mcp:${request.server}:${request.tool}`
+      : request.action;
 
 export async function authorize(request: PermissionRequest): Promise<Decision> {
   const verdict = await evaluate(request);

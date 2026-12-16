@@ -29,7 +29,7 @@ async function runTool(
 export type RunStepsOptions = {
   context: { agentId: string };
   messages: Message[];
-  tools: Record<string, AgentTool>;
+  tools: Record<string, AgentTool> | (() => Record<string, AgentTool>); // una funzione si rivaluta a ogni passo: i tool MCP si attivano e disattivano a metà lavoro
   beforeStep?: () => Promise<void>;
   signal: AbortSignal;
   model?: string;
@@ -47,7 +47,7 @@ const abortableClient = (signal: AbortSignal): Ollama =>
   });
 
 export async function runSteps(options: RunStepsOptions): Promise<{ finalText: string; hitLimit: boolean }> {
-  const { messages, tools, beforeStep, signal } = options;
+  const { messages, beforeStep, signal } = options;
   const { agentId } = options.context;
   const context: AgentContext = { agentId, signal };
   const isMain = agentId === MAIN_AGENT_ID;
@@ -59,7 +59,7 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
   let steps = 0;
   let finalText = "";
 
-  const chat = (withThink: typeof think) =>
+  const chat = (withThink: typeof think, tools: Record<string, AgentTool>) =>
     client.chat({
       model,
       messages,
@@ -74,6 +74,7 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
 
   while (steps < MAX_STEPS && !signal.aborted) {
     steps++;
+    const tools = typeof options.tools === "function" ? options.tools() : options.tools;
     if (options.systemPrompt !== undefined && messages[0]?.role === "system") {
       const prompt = systemPromptFor(options.systemPrompt);
       if (messages[0].content !== prompt) messages[0].content = prompt; // sul posto: nessun secondo messaggio di sistema
@@ -85,9 +86,9 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
     let outputTokens = 0;
     emitThinking(agentId, true);
     try {
-      const stream = await chat(think).catch((err) => {
+      const stream = await chat(think, tools).catch((err) => {
         if (think === undefined || signal.aborted || !rejectsThink(err)) throw err;
-        return chat(undefined);
+        return chat(undefined, tools);
       });
       for await (const { message, prompt_eval_count, eval_count } of stream) {
         if (message?.thinking) reply.thinking = (reply.thinking ?? "") + message.thinking;

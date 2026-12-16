@@ -13,6 +13,7 @@ import { openConversation, setRunner } from "./lifecycle.js";
 import { noteDelivery, noteInput, noteTurnEnd } from "./schedules/run-state.js";
 import { startScheduler } from "./schedules/runner.js";
 import type { Outcome } from "./schedules/store.js";
+import { mcpTools } from "./mcp/default.js";
 import tools from './tools/index.js';
 import { startUi } from "./ui/server.js";
 
@@ -103,7 +104,7 @@ async function runLoop(conversation: Conversation): Promise<void> {
           context: { agentId: MAIN_AGENT_ID },
           messages: conversation.messages,
           systemPrompt: SYSTEM_PROMPT,
-          tools,
+          tools: () => ({ ...tools, ...mcpTools() }),
           signal: AbortSignal.any([conversation.controller.signal, turn.signal]),
           beforeStep: async () => {
             conversation.messages.push(...conversation.notes.splice(0), ...conversation.backlog.splice(0));

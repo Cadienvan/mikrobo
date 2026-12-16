@@ -60,6 +60,7 @@ export function resetSession(conversation: Conversation, sessionId: string, hist
   conversation.notes = [];
   conversation.alwaysAllowed.clear();
   conversation.rulesSeen.clear();
+  conversation.mcpEnabled.clear(); // una sessione nuova riparte dai default: nessun server MCP attivo
   conversation.scheduled = undefined;
   conversation.scheduleId = undefined;
   if (config) conversation.setConfig(config);

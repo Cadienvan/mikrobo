@@ -1,6 +1,7 @@
 import { AGENT_TOOLS_FOR_MAIN } from "#tools/agents/main-only.js";
 import tools from "#tools/index.js";
 import { AgentTool } from "#tools/models.js";
+import { mcpTools } from "../mcp/default.js";
 import { MAIN_AGENT_ID } from "./constants.js";
 import { MessageType, sendMessage, toConversationMessage } from "./mailbox.js";
 import { AgentStatus, SubAgentInfo, setStatus } from "./registry.js";
@@ -38,7 +39,7 @@ export async function runSubAgent(info: SubAgentInfo): Promise<void> {
         context: { agentId: info.id },
         messages,
         systemPrompt: SYSTEM_PROMPT,
-        tools: subAgentTools(),
+        tools: () => ({ ...subAgentTools(), ...mcpTools() }),
         signal,
         model: info.model,
         effort: info.effort,

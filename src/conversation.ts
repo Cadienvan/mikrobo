@@ -7,6 +7,7 @@ import type { Effort, ModelConfig, Tier } from "./config.js";
 import { DEFAULT_MODEL } from "./agents/constants.js";
 import type { SubAgentInfo } from "./agents/registry.js";
 import type { Outcome } from "./schedules/store.js";
+import type { McpToolInfo } from "./mcp/client.js";
 
 export const SYSTEM_PROMPT =
   "Sei MIKROBO, un coordinatore di agenti locale che opera in un loop. " +
@@ -62,6 +63,7 @@ export class Conversation {
   controller = new AbortController();
   closed = false;
   alwaysAllowed = new Set<string>(); // azioni approvate con "sempre", per questa sessione
+  mcpEnabled = new Map<string, McpToolInfo[]>(); // server MCP attivati in questa tab, con i loro tool al momento dell'attivazione
   rulesSeen = new Set<string>(); // regole di sottocartella già mostrate a main in questa sessione
   turn: AbortController | null = null; // turno dell'agente principale in corso, se c'è
   partials = new Map<string, string>(); // risposte in streaming non ancora complete, per agente
