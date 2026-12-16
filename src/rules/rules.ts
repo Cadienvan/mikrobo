@@ -132,9 +132,9 @@ export const LAYER_NOTE =
   "Il risultato di un tool su file può iniziare con un blocco [regole: …]: sono le regole di quella cartella, e valgono come quelle sopra.";
 
 // Le regole di installazione e progetto fanno parte del prompt di sistema, rinnovato a ogni passo del loop.
-export function composeSystemPrompt(base: string, files: RuleFile[]): string {
+export function composeSystemPrompt(base: string, files: RuleFile[], skills = ""): string {
   const rules = renderRules(files);
-  return [base, LAYER_NOTE, ...(rules ? [`# Regole dell'utente\n${rules}`] : [])].join("\n\n");
+  return [base, LAYER_NOTE, ...(rules ? [`# Regole dell'utente\n${rules}`] : []), ...(skills ? [skills] : [])].join("\n\n");
 }
 
 export type ApplyRules = {

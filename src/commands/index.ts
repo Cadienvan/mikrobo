@@ -6,6 +6,7 @@ import { context } from "./context.js";
 import { network } from "./network.js";
 import { schedule } from "./schedule.js";
 import { session } from "./session.js";
+import { skills } from "./skills.js";
 
 const commands: Record<string, Command> = {};
 const register = (command: Command) => {
@@ -20,6 +21,7 @@ register(session);
 register(schedule);
 register(context);
 register(network);
+register(skills);
 register({
   name: "help",
   description: "Elenca i comandi",

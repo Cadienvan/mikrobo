@@ -4,6 +4,7 @@ import files from './files/index.js';
 import { AgentTool } from './models.js';
 import question from './question/index.js';
 import runCode from './run-code/index.js';
+import skill from './skill/index.js';
 import sleep from './sleep/index.js';
 import webFetch from './web-fetch/index.js';
 
@@ -12,6 +13,7 @@ export default {
   run_code: runCode,
   bash,
   sleep,
+  skill_load: skill,
   question,
   web_fetch: webFetch,
   ...agents,

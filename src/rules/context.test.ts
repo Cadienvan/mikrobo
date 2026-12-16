@@ -13,6 +13,8 @@ const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-ctx-")
 fs.mkdirSync(path.join(ws, "src"), { recursive: true });
 fs.writeFileSync(path.join(ws, "MIKROBO.md"), "REGOLA-PROGETTO");
 fs.writeFileSync(path.join(ws, "src", "MIKROBO.md"), "REGOLA-SRC");
+fs.mkdirSync(path.join(ws, ".mikrobo", "skills", "demo"), { recursive: true });
+fs.writeFileSync(path.join(ws, ".mikrobo", "skills", "demo", "SKILL.md"), "---\ndescription: DESCRIZIONE-SKILL\n---\ncorpo");
 process.chdir(ws);
 const { systemPromptFor, withRules } = await import("./context.js");
 const target = path.join(ws, "src", "x.ts");
@@ -24,6 +26,12 @@ test("systemPromptFor: prompt di base e regole del progetto, riletti a ogni chia
   const next = systemPromptFor("BASE");
   assert.ok(next.includes("REGOLA-NUOVA") && !next.includes("REGOLA-PROGETTO"));
   fs.writeFileSync(path.join(ws, "MIKROBO.md"), "REGOLA-PROGETTO");
+});
+
+test("systemPromptFor: l'elenco delle skill sta nel prompt, senza il corpo", () => {
+  const prompt = systemPromptFor("BASE");
+  assert.ok(prompt.includes("# Skill disponibili") && prompt.includes("- demo: DESCRIZIONE-SKILL"));
+  assert.ok(!prompt.includes("corpo"));
 });
 
 test("withRules: main le vede una volta, un sub-agent le vede a sua volta, poi non più", () => {
