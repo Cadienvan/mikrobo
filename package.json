@@ -9,7 +9,7 @@
     "clean": "rm -rf dist",
     "watch": "tsc --watch --preserveWatchOutput",
     "go": "npm run clean && npm run build && npm start",
-    "install:mikrobo": "npm run build && npm link",
+    "install:mikrobo": "npm install && npm run build && npm link",
     "uninstall:mikrobo": "npm unlink -g mikrobo"
   },
   "devDependencies": {
