@@ -1,5 +1,5 @@
 {
-  "name": "ollama-agent",
+  "name": "mikrobo",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,7 +8,9 @@
     "start": "node dist/index.js",
     "clean": "rm -rf dist",
     "watch": "tsc --watch --preserveWatchOutput",
-    "go": "npm run clean && npm run build && npm start"
+    "go": "npm run clean && npm run build && npm start",
+    "install:mikrobo": "npm run build && npm link",
+    "uninstall:mikrobo": "npm unlink -g mikrobo"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
