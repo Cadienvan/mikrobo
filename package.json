@@ -21,9 +21,13 @@
   },
   "imports": {
     "#agents/*": "./dist/agents/*",
+    "#commands/*": "./dist/commands/*",
     "#tools/*": "./dist/tools/*",
     "#approvals.js": "./dist/approvals.js",
-    "#permissions.js": "./dist/permissions.js"
+    "#permissions.js": "./dist/permissions.js",
+    "#config.js": "./dist/config.js",
+    "#network.js": "./dist/network.js",
+    "#sandbox.js": "./dist/sandbox.js"
   },
   "bin": {
     "mikrobo": "dist/index.js"

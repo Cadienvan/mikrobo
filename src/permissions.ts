@@ -1,10 +1,12 @@
 import * as fs from "node:fs/promises";
+import { isNetworkOn } from "#network.js";
 import { requestApproval } from "#approvals.js";
 import { WORKSPACE, isInside, resolvePath, resolveReal } from "#tools/files/paths.js";
 
 export type PermissionRequest = { agentId: string } & (
   | { action: "write_file" | "edit_file" | "delete_file"; path: string }
   | { action: "run_code"; runner: string; target: string; args: string[] }
+  | { action: "bash"; command: string }
 );
 
 export type Decision = { allow: true } | { allow: false; reason: string };
@@ -40,8 +42,15 @@ async function evaluate(request: PermissionRequest): Promise<Verdict> {
       return {
         ask: true,
         title: "eseguire codice",
-        detail: [request.runner, request.target, ...request.args].join(" "),
+        detail: `${[request.runner, request.target, ...request.args].join(" ")}\nrete: ${isNetworkOn() ? "ATTIVA" : "disattivata"}`,
         allowAlways: true,
+      };
+    case "bash":
+      return {
+        ask: true,
+        title: "eseguire un comando shell",
+        detail: `${request.command}\nrete: ${isNetworkOn() ? "ATTIVA" : "disattivata"}`,
+        allowAlways: false,
       };
   }
 }

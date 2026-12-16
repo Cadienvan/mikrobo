@@ -8,8 +8,9 @@ export default defineTool({
     properties: {},
   },
   exec: async () => {
-    const agents = listSubAgents().map(({ id, status, startedAt, prompt }) => ({
+    const agents = listSubAgents().map(({ id, status, model, startedAt, prompt }) => ({
       id,
+      model,
       status,
       startedAt,
       prompt: prompt.length > 100 ? `${prompt.slice(0, 100)}…` : prompt,

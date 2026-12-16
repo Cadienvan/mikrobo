@@ -3,6 +3,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
 import { emit } from "./activity.js";
+import { DATA_DIR } from "./constants.js";
 
 export type MailboxDirection = "to-sub" | "to-main";
 
@@ -14,7 +15,7 @@ export type AgentMessage = {
   ts: string;
 };
 
-const AGENTS_DIR = path.join(process.cwd(), "data", "agents");
+const AGENTS_DIR = path.join(DATA_DIR, "agents");
 
 function mailboxPath(subAgentId: string, direction: MailboxDirection): string {
   return path.join(AGENTS_DIR, subAgentId, `${direction}.jsonl`);

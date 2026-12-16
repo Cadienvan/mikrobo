@@ -1,4 +1,5 @@
 import agents from './agents/index.js';
+import bash from './bash/index.js';
 import files from './files/index.js';
 import { AgentTool } from './models.js';
 import runCode from './run-code/index.js';
@@ -7,6 +8,7 @@ import sleep from './sleep/index.js';
 export default {
   ...files,
   run_code: runCode,
+  bash,
   sleep,
   ...agents,
 } as Record<string, AgentTool>;

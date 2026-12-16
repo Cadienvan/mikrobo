@@ -1,21 +1,30 @@
 #!/usr/bin/env node
 import { Message } from "ollama";
 import * as readline from "node:readline/promises";
-import { MODEL, runSteps } from "./agents/run-steps.js";
+import { runSteps } from "./agents/run-steps.js";
+import { getModel } from "./agents/model.js";
+import { resetLastUsage } from "./agents/usage.js";
+import { newSession } from "./agents/sessions.js";
+import { runCommand } from "./commands/index.js";
 import { bindTerminal, hasPending, setInputActive, settled } from "./approvals.js";
-import { emit, resetActivity } from "./agents/activity.js";
+import { emit } from "./agents/activity.js";
 import { MAIN_AGENT_ID, POLL_INTERVAL_MS } from "./agents/constants.js";
 import { toConversationMessage } from "./agents/mailbox.js";
 import { drainMainInbox } from "./agents/registry.js";
 import tools from './tools/index.js';
+import { onWebInput, takeWebInput } from "./ui/inbox.js";
 import { startUi } from "./ui/server.js";
 
 const WORKSPACE = process.cwd();
 
 // Waits for the user's input, but gives up as soon as a sub-agent writes to main.
-async function waitForInputOrAgents(
-  rl: readline.Interface
-): Promise<{ input?: string; received: Message[] }> {
+// Anche un messaggio scritto nella pagina web interrompe l'attesa: terminale e web sono due ingressi dello stesso input.
+type Input = { input?: string; source: "terminal" | "web"; received: Message[] };
+
+async function waitForInputOrAgents(rl: readline.Interface): Promise<Input> {
+  const queued = takeWebInput();
+  if (queued !== undefined) return { input: queued, source: "web", received: [] };
+
   const received: Message[] = [];
   const controller = new AbortController();
   let polling = false;
@@ -34,14 +43,18 @@ async function waitForInputOrAgents(
     }
   }, POLL_INTERVAL_MS);
 
+  onWebInput(() => controller.abort());
+
   try {
     setInputActive(true);
     const input = await rl.question("\nTu: ", { signal: controller.signal });
-    return { input, received };
+    return { input, source: "terminal", received };
   } catch (err: any) {
     if (err.name !== "AbortError") throw err;
-    return { received };
+    const web = takeWebInput();
+    return { input: web, source: "web", received };
   } finally {
+    onWebInput(null);
     clearInterval(timer);
     setInputActive(false);
   }
@@ -54,13 +67,21 @@ async function main() {
     {
       role: "system",
       content:
-        "Sei un coding agent locale che opera in un loop. " +
-        "Usa i tool a tua disposizione quando necessario. " +
-        "Lavori nella cartella corrente: esplora, leggi, scrivi, modifica ed elimina file con list_files, read_file, " +
-        "write_file, edit_file, delete_file " +
-        "(delete_file funziona solo dentro la cartella di lavoro) ed esegui codice JavaScript con run_code. " +
-        "Puoi delegare compiti in parallelo con agent_spawn: i messaggi dei sub-agent arrivano come messaggi " +
-        "\"[messaggio da agent-N]\" e puoi rispondere con agent_send. " +
+        "Sei MIKROBO, un coordinatore di agenti locale che opera in un loop. " +
+        "Hai un contesto limitato e prezioso: non riempirlo. " +
+        "Il tuo lavoro principale è delegare con agent_spawn: esplorare cartelle, leggere file, scrivere o modificare codice, " +
+        "eseguire codice e fare ricerche vanno affidati a sub-agent, che lavorano in parallelo in un contesto proprio. " +
+        "Fai da solo solo ciò che è banale (una risposta diretta, una lettura minuscola). " +
+        "Dai a ogni sub-agent istruzioni complete e autosufficienti (non vede questa conversazione) " +
+        "e chiedi risposte brevi, con solo il risultato utile. " +
+        "Scegli il modello del sub-agent in base all'impatto del compito: chiama models_list per vedere i tier configurati, " +
+        "poi usa tier \"low\" per lavoro meccanico (cercare, leggere, riassumere), \"medium\" per implementazioni normali, " +
+        "\"high\" per ragionamento complesso, decisioni di design o modifiche rischiose. " +
+        "Hai comunque a disposizione list_files, read_file, write_file, edit_file, delete_file " +
+        "(delete_file funziona solo dentro la cartella di lavoro), run_code per JavaScript e bash per comandi di shell: " +
+        "bash e run_code girano in una sandbox (scrittura solo nella cartella di lavoro, rete di norma spenta) " +
+        "e ogni esecuzione richiede l'approvazione dell'utente, quindi usali con parsimonia e un comando alla volta. " +
+        "I messaggi dei sub-agent arrivano come \"[messaggio da agent-N]\" e puoi rispondere con agent_send. " +
         "L'utente parla solo con te: i sub-agent lavorano in background e l'utente li vede solo in una vista laterale. " +
         "Quando ricevi i loro risultati, rielaborali e rispondi tu all'utente, senza chiedergli di parlare con loro. " +
         "Quando hai completato il compito, rispondi all'utente in modo conciso.",
@@ -68,20 +89,32 @@ async function main() {
   ];
 
   bindTerminal(rl);
-  resetActivity();
+  newSession();
   const uiUrl = await startUi();
-  console.log(`MIKROBO (${MODEL}) attivo in: ${WORKSPACE}`);
-  console.log(`Vista agenti: ${uiUrl}`);
+  console.log(`MIKROBO (${getModel()}) attivo in: ${WORKSPACE}`);
+  console.log(`Pagina web (conversazione, approvazioni, agenti): ${uiUrl}`);
 
   while (true) {
-    const { input, received } = await waitForInputOrAgents(rl);
+    const { input, source, received } = await waitForInputOrAgents(rl);
     await settled();
     if (input === undefined && !received.length) continue;
 
     if (input !== undefined) {
       if (!input.trim()) continue;
+      const commandOutput = await runCommand(input.trim(), {
+        messages,
+        resetMessages: (history) => {
+          messages.splice(1, messages.length, ...history);
+          resetLastUsage();
+        },
+      });
+      if (commandOutput !== null) {
+        if (source === "terminal") emit(MAIN_AGENT_ID, "user", input);
+        emit(MAIN_AGENT_ID, "command", commandOutput);
+        continue;
+      }
       messages.push({ role: "user", content: input });
-      emit(MAIN_AGENT_ID, "user", input);
+      if (source === "terminal") emit(MAIN_AGENT_ID, "user", input);
     }
     messages.push(...received);
 

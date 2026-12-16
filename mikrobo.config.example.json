@@ -1,0 +1,7 @@
+{
+  "models": {
+    "high": "nome-modello-per-compiti-complessi",
+    "medium": "nome-modello-per-compiti-normali",
+    "low": "nome-modello-per-compiti-meccanici"
+  }
+}

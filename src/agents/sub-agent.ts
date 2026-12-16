@@ -51,6 +51,7 @@ export async function runSubAgent(info: SubAgentInfo, rl: readline.Interface): P
         tools: subAgentTools(),
         rl,
         signal,
+        model: info.model,
         beforeStep: async () => {
           for (const message of await readInbox()) messages.push(toConversationMessage(message));
         },

@@ -7,6 +7,7 @@ export type AgentStatus = "running" | "idle" | "finished" | "error" | "killed";
 export type SubAgentInfo = {
   id: string;
   prompt: string;
+  model: string;
   status: AgentStatus;
   startedAt: string;
   controller: AbortController;
@@ -16,18 +17,19 @@ export type SubAgentInfo = {
 const subAgents = new Map<string, SubAgentInfo>();
 let counter = 0;
 
-export function registerSubAgent(prompt: string): SubAgentInfo {
+export function registerSubAgent(prompt: string, model: string): SubAgentInfo {
   const id = `agent-${++counter}`;
   const info: SubAgentInfo = {
     id,
     prompt,
+    model,
     status: "running",
     startedAt: new Date().toISOString(),
     controller: new AbortController(),
     readFromSub: createReader(id, "to-main"),
   };
   subAgents.set(id, info);
-  emit(id, "spawn", prompt);
+  emit(id, "spawn", prompt, model);
   return info;
 }
 

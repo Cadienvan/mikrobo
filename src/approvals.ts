@@ -10,9 +10,18 @@ export type ApprovalRequest = {
   allowAlways: boolean;
 };
 
-type Pending = { request: ApprovalRequest; resolve: (answer: Answer) => void };
+type Pending = {
+  id: number;
+  request: ApprovalRequest;
+  resolve: (answer: Answer) => void;
+  dismiss: AbortController;
+};
 
-const queue: Pending[] = [];
+export type PendingView = { id: number; agent: string; title: string; detail?: string; allowAlways: boolean };
+
+// Richieste non ancora risolte, in ordine: la prima può essere sul terminale, tutte sono visibili e risolvibili dal web.
+const pending: Pending[] = [];
+let nextId = 1;
 let terminal: readline.Interface | null = null;
 let inputActive = false;
 let running: Promise<void> | null = null;
@@ -29,7 +38,17 @@ export function setInputActive(active: boolean): void {
 }
 
 export function hasPending(): boolean {
-  return queue.length > 0;
+  return pending.length > 0;
+}
+
+export function pendingApprovals(): PendingView[] {
+  return pending.map(({ id, request }) => ({
+    id,
+    agent: request.agentId,
+    title: request.title,
+    detail: request.detail,
+    allowAlways: request.allowAlways,
+  }));
 }
 
 export async function settled(): Promise<void> {
@@ -38,64 +57,96 @@ export async function settled(): Promise<void> {
 
 export function requestApproval(request: ApprovalRequest): Promise<Answer> {
   return new Promise((resolve) => {
-    queue.push({ request, resolve });
+    pending.push({ id: nextId++, request, resolve, dismiss: new AbortController() });
     emit(request.agentId, "approval", `richiede conferma: ${request.title}`);
     pump();
   });
 }
 
+export function answerFromWeb(id: number, answer: Answer): boolean {
+  const item = pending.find((p) => p.id === id);
+  if (!item || (answer === "always" && !item.request.allowAlways)) return false;
+  finish(item, answer, "dal web");
+  return true;
+}
+
+function finish(item: Pending, answer: Answer, via: string): void {
+  const index = pending.indexOf(item);
+  if (index < 0) return;
+  pending.splice(index, 1);
+  item.dismiss.abort();
+  const label = answer === "no" ? "rifiutato" : answer === "always" ? "approvato (sempre)" : "approvato";
+  emit(item.request.agentId, "approval", `${label} ${via}`);
+  item.resolve(answer);
+}
+
 function pump(): void {
-  if (running || inputActive || !queue.length) return;
+  if (running || inputActive || !pending.length) return;
   running = drain().finally(() => {
     running = null;
   });
 }
 
 async function drain(): Promise<void> {
-  while (queue.length && !inputActive) {
-    const { request, resolve } = queue.shift()!;
-    const answer = await ask(request);
-    emit(request.agentId, "approval", answer === "no" ? "rifiutato" : answer === "always" ? "approvato (sempre)" : "approvato");
-    resolve(answer);
+  while (pending.length && !inputActive) {
+    const item = pending[0];
+    const answer = await ask(item.request, item.dismiss.signal);
+    if (answer !== null) finish(item, answer, "dal terminale");
   }
 }
 
 // Legge un solo tasto: si staccano temporaneamente i listener di readline così il tasto non finisce nella sua riga.
-function readKey(allowAlways: boolean): Promise<Answer> {
+// Restituisce null se la richiesta è stata risolta altrove (la pagina web).
+function readKey(allowAlways: boolean, signal: AbortSignal): Promise<Answer | null> {
   return new Promise((resolve) => {
     const stdin = process.stdin;
     const saved = stdin.listeners("keypress") as ((...args: any[]) => void)[];
     stdin.removeAllListeners("keypress");
 
-    const finish = (answer: Answer, echo: string) => {
+    const restore = () => {
       stdin.removeListener("keypress", onKey);
+      signal.removeEventListener("abort", onAbort);
       for (const listener of saved) stdin.on("keypress", listener);
+    };
+    const finishKey = (answer: Answer, echo: string) => {
+      restore();
       process.stdout.write(`${echo}\n`);
       resolve(answer);
     };
+    const onAbort = () => {
+      restore();
+      process.stdout.write("(risposto dal web)\n");
+      resolve(null);
+    };
     const onKey = (str: string | undefined, key: { name?: string; ctrl?: boolean } | undefined) => {
-      if (key?.ctrl && key.name === "c") return finish("no", "n");
+      if (key?.ctrl && key.name === "c") return finishKey("no", "n");
       const char = (str ?? "").toLowerCase();
-      if (char === "y") return finish("yes", "y");
-      if (char === "n") return finish("no", "n");
-      if (char === "a" && allowAlways) return finish("always", "a");
+      if (char === "y") return finishKey("yes", "y");
+      if (char === "n") return finishKey("no", "n");
+      if (char === "a" && allowAlways) return finishKey("always", "a");
     };
     stdin.on("keypress", onKey);
+    signal.addEventListener("abort", onAbort);
   });
 }
 
-async function ask({ agentId, title, detail, allowAlways }: ApprovalRequest): Promise<Answer> {
+async function ask({ agentId, title, detail, allowAlways }: ApprovalRequest, signal: AbortSignal): Promise<Answer | null> {
   const options = allowAlways ? "[y] sì  [n] no  [a] sì, sempre (sessione)" : "[y] sì  [n] no";
   console.log(`\n⚠  ${agentId} chiede di ${title}`);
-  if (detail) console.log(`   ${detail}`);
+  if (detail) console.log(`   ${detail.split("\n").join("\n   ")}`);
 
   const rl = terminal;
   if (rl?.terminal) {
     process.stdout.write(`   Approvi? ${options} `);
-    return readKey(allowAlways);
+    return readKey(allowAlways, signal);
   }
 
-  const reply = ((await rl?.question(`   Approvi? ${options} `)) ?? "n").trim().toLowerCase();
-  if (reply === "a" && allowAlways) return "always";
-  return reply === "y" ? "yes" : "no";
+  try {
+    const reply = ((await rl?.question(`   Approvi? ${options} `, { signal })) ?? "n").trim().toLowerCase();
+    if (reply === "a" && allowAlways) return "always";
+    return reply === "y" ? "yes" : "no";
+  } catch (err: any) {
+    if (err.name === "AbortError") return null;
+    throw err;
+  }
 }

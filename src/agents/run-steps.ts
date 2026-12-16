@@ -1,9 +1,12 @@
 import ollama, { Message } from "ollama";
 import * as readline from "node:readline/promises";
 import { AgentContext, AgentTool } from "#tools/models.js";
-import { emit } from "./activity.js";
+import { emit, emitThinking, emitUsage } from "./activity.js";
+import { MAIN_AGENT_ID, NUM_CTX } from "./constants.js";
+import { setLastUsage } from "./usage.js";
+import { startThinking, stopThinking } from "./thinking.js";
+import { getModel } from "./model.js";
 
-export const MODEL = process.env.OLLAMA_MODEL || "gemma4:e2b-mlx"; // Cambia in base alla tua RAM
 const MAX_STEPS = 25; // Guardia anti-loop infinito (i modelli piccoli a volte si incantano)
 
 async function runTool(
@@ -27,10 +30,11 @@ export type RunStepsOptions = {
   rl: readline.Interface;
   beforeStep?: () => Promise<void>;
   signal?: AbortSignal;
+  model?: string;
 };
 
 export async function runSteps(options: RunStepsOptions): Promise<{ finalText: string; hitLimit: boolean }> {
-  const { context, messages, tools, rl, beforeStep, signal } = options;
+  const { context, messages, tools, rl, beforeStep, signal, model } = options;
   let steps = 0;
   let finalText = "";
 
@@ -38,15 +42,28 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
     steps++;
     await beforeStep?.();
 
-    const response = await ollama.chat({
-      model: MODEL,
-      messages,
-      tools: Object.values(tools),
-      options: {
-        num_ctx: 32768, // Fondamentale per non troncare i file letti!
-        temperature: 0.1, // Bassa temperatura = tool call molto più precise
-      },
-    });
+    const isMain = context.agentId === MAIN_AGENT_ID;
+    emitThinking(context.agentId, true);
+    if (isMain) startThinking();
+    let response;
+    try {
+      response = await ollama.chat({
+        model: model ?? getModel(),
+        messages,
+        tools: Object.values(tools),
+        options: {
+          num_ctx: NUM_CTX, // Fondamentale per non troncare i file letti!
+          temperature: 0.1, // Bassa temperatura = tool call molto più precise
+        },
+      });
+    } finally {
+      if (isMain) stopThinking();
+      emitThinking(context.agentId, false);
+    }
+    const inputTokens = response.prompt_eval_count ?? 0;
+    const outputTokens = response.eval_count ?? 0;
+    emitUsage(context.agentId, inputTokens, outputTokens);
+    if (isMain) setLastUsage(inputTokens, outputTokens);
 
     if (signal?.aborted) break;
 
