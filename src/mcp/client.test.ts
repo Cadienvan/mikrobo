@@ -21,12 +21,17 @@ const until = async (cond: () => boolean, ms = 4000): Promise<void> => {
     await wait(25);
   }
 };
+// Uno zombie (stato Z) è già terminato e aspetta solo di essere raccolto da init: su Linux non conta come vivo.
 const alive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
-    return true;
   } catch {
     return false;
+  }
+  try {
+    return fs.readFileSync(`/proc/${pid}/stat`, "utf-8").split(") ")[1]?.[0] !== "Z";
+  } catch {
+    return true; // niente /proc (es. macOS): vale kill(pid, 0)
   }
 };
 

@@ -3,7 +3,9 @@ import { model, effort } from "./model.js";
 import { agents } from "./agents.js";
 import { tabs } from "./tabs.js";
 import { context } from "./context.js";
+import { mcpCommand } from "./mcp.js";
 import { network } from "./network.js";
+import { rulesCommand } from "./rules.js";
 import { schedule } from "./schedule.js";
 import { session } from "./session.js";
 import { skills } from "./skills.js";
@@ -22,6 +24,8 @@ register(schedule);
 register(context);
 register(network);
 register(skills);
+register(mcpCommand);
+register(rulesCommand);
 register({
   name: "help",
   description: "Elenca i comandi",

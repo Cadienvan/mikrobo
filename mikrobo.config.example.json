@@ -3,5 +3,12 @@
     "high": { "model": "nome-modello-per-compiti-complessi", "effort": "high" },
     "medium": { "model": "nome-modello-per-compiti-normali", "effort": "medium" },
     "low": { "model": "nome-modello-per-compiti-meccanici", "effort": "off" }
+  },
+  "mcpServers": {
+    "esempio-sostituiscimi": {
+      "command": "npx",
+      "args": ["-y", "nome-pacchetto-server-mcp"],
+      "env": { "NOME_VARIABILE": "valore" }
+    }
   }
 }

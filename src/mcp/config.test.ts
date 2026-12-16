@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 import { loadConfig, setTierConfig } from "../config.js";
 import { MAX_SERVER_NAME, loadMcpConfig, projectMcpFile } from "./config.js";
 
@@ -156,4 +157,12 @@ test("setTierConfig non cancella i server MCP dal file", () => {
   const written = JSON.parse(fs.readFileSync(file, "utf-8"));
   assert.deepEqual(written.mcpServers, { s: { command: "x", args: ["a"], env: { K: "v" } } });
   assert.deepEqual(written.models, { low: { model: "m" }, high: { model: "grande", effort: "high" } });
+});
+
+test("l'esempio di configurazione è valido: i tier si leggono e il server di esempio passa la validazione", () => {
+  const example = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "mikrobo.config.example.json");
+  const scan = loadMcpConfig(example, tempDir());
+  assert.deepEqual(scan.problems, []);
+  assert.deepEqual(scan.servers.map((s) => [s.name, s.command]), [["esempio-sostituiscimi", "npx"]]);
+  assert.equal(loadConfig(example).models.high?.effort, "high");
 });
