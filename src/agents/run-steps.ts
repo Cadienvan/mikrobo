@@ -1,9 +1,10 @@
 import ollama, { Message } from "ollama";
 import * as readline from "node:readline/promises";
 import { AgentContext, AgentTool } from "#tools/models.js";
+import { emit } from "./activity.js";
 
 export const MODEL = process.env.OLLAMA_MODEL || "gemma4:e2b-mlx"; // Cambia in base alla tua RAM
-const MAX_STEPS = 12; // Guardia anti-loop infinito (i modelli piccoli a volte si incantano)
+const MAX_STEPS = 25; // Guardia anti-loop infinito (i modelli piccoli a volte si incantano)
 
 async function runTool(
   tools: Record<string, AgentTool>,
@@ -24,13 +25,12 @@ export type RunStepsOptions = {
   messages: Message[];
   tools: Record<string, AgentTool>;
   rl: readline.Interface;
-  label: string;
   beforeStep?: () => Promise<void>;
   signal?: AbortSignal;
 };
 
 export async function runSteps(options: RunStepsOptions): Promise<{ finalText: string; hitLimit: boolean }> {
-  const { context, messages, tools, rl, label, beforeStep, signal } = options;
+  const { context, messages, tools, rl, beforeStep, signal } = options;
   let steps = 0;
   let finalText = "";
 
@@ -54,7 +54,7 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
     messages.push(response.message);
 
     if (response.message.content) {
-      console.log(`\n${label}: ${response.message.content}`);
+      emit(context.agentId, "assistant", response.message.content);
     }
 
     const toolCalls = response.message.tool_calls;
@@ -66,7 +66,7 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
     for (const call of toolCalls) {
       if (signal?.aborted) break;
       const { name, arguments: args } = call.function;
-      console.log(`  → [${context.agentId}] Tool: ${name}(${JSON.stringify(args)})`);
+      emit(context.agentId, "tool", `${name}(${JSON.stringify(args)})`);
 
       try {
         const result = await runTool(tools, name, args, rl, context);

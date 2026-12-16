@@ -1,4 +1,5 @@
-import { MAIN_AGENT_ID, sendMessage } from "#agents/mailbox.js";
+import { MAIN_AGENT_ID } from "#agents/constants.js";
+import { sendMessage } from "#agents/mailbox.js";
 import { getSubAgent, isActive } from "#agents/registry.js";
 import { defineTool } from "#tools/models.js";
 

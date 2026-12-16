@@ -1,0 +1,41 @@
+import * as fs from "node:fs/promises";
+import { defineTool } from "#tools/models.js";
+import { resolvePath } from "./paths.js";
+
+const IGNORED = new Set(["node_modules", ".git"]);
+const MAX_ENTRIES = 300;
+const DEFAULT_DEPTH = 3;
+
+async function walk(dir: string, prefix: string, depth: number, out: string[]): Promise<void> {
+  const entries = (await fs.readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
+    if (out.length >= MAX_ENTRIES) return;
+    if (IGNORED.has(entry.name)) continue;
+    const name = `${prefix}${entry.name}`;
+    if (entry.isDirectory()) {
+      out.push(`${name}/`);
+      if (depth > 1) await walk(`${dir}/${entry.name}`, `${name}/`, depth - 1, out);
+    } else {
+      out.push(name);
+    }
+  }
+}
+
+export default defineTool({
+  name: "list_files",
+  description:
+    "Lists files and folders (folders end with /) under a path, recursively up to a depth. " +
+    "node_modules and .git are skipped.",
+  parameters: {
+    properties: {
+      path: { type: "string", description: "Folder to list (default: the workspace root)" },
+      depth: { type: "integer", description: "How many folder levels to descend (default 3)" },
+    },
+  },
+  exec: async ({ path = ".", depth = DEFAULT_DEPTH }) => {
+    const out: string[] = [];
+    await walk(resolvePath(path), "", Math.max(1, depth), out);
+    if (!out.length) return "Cartella vuota";
+    return out.length >= MAX_ENTRIES ? `${out.join("\n")}\n[elenco troncato a ${MAX_ENTRIES} voci]` : out.join("\n");
+  },
+});

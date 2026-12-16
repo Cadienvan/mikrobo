@@ -1,4 +1,6 @@
-import { AgentMessage, MAIN_AGENT_ID, createReader } from "./mailbox.js";
+import { emit } from "./activity.js";
+import { MAIN_AGENT_ID } from "./constants.js";
+import { AgentMessage, createReader } from "./mailbox.js";
 
 export type AgentStatus = "running" | "idle" | "finished" | "error" | "killed";
 
@@ -25,7 +27,14 @@ export function registerSubAgent(prompt: string): SubAgentInfo {
     readFromSub: createReader(id, "to-main"),
   };
   subAgents.set(id, info);
+  emit(id, "spawn", prompt);
   return info;
+}
+
+export function setStatus(info: SubAgentInfo, status: AgentStatus): void {
+  if (info.status === status) return;
+  info.status = status;
+  emit(info.id, "status", status);
 }
 
 export function isActive(info: SubAgentInfo): boolean {

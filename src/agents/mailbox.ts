@@ -2,9 +2,7 @@ import { Message } from "ollama";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
-
-export const MAIN_AGENT_ID = "main";
-export const POLL_INTERVAL_MS = 1000;
+import { emit } from "./activity.js";
 
 export type MailboxDirection = "to-sub" | "to-main";
 
@@ -39,6 +37,7 @@ export async function sendMessage(
 ): Promise<void> {
   const message: AgentMessage = { id: randomUUID(), from, to, content, ts: new Date().toISOString() };
   await fs.appendFile(mailboxPath(subAgentId, direction), JSON.stringify(message) + "\n");
+  emit(from, "message", content, to);
 }
 
 // The mailbox is append-only: the reader never touches the file, it only remembers how many lines it has seen.

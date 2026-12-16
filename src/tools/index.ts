@@ -1,12 +1,12 @@
 import agents from './agents/index.js';
-import date from './date/index.js';
-import lists from './lists/index.js';
+import files from './files/index.js';
 import { AgentTool } from './models.js';
+import runCode from './run-code/index.js';
 import sleep from './sleep/index.js';
 
 export default {
-  date,
+  ...files,
+  run_code: runCode,
   sleep,
-  ...lists,
   ...agents,
 } as Record<string, AgentTool>;

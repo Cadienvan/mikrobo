@@ -3,8 +3,9 @@ import * as readline from "node:readline/promises";
 import { runSteps } from "./run-steps.js";
 import tools from "#tools/index.js";
 import { AgentTool } from "#tools/models.js";
-import { MAIN_AGENT_ID, POLL_INTERVAL_MS, createReader, sendMessage, toConversationMessage } from "./mailbox.js";
-import { SubAgentInfo } from "./registry.js";
+import { MAIN_AGENT_ID, POLL_INTERVAL_MS } from "./constants.js";
+import { createReader, sendMessage, toConversationMessage } from "./mailbox.js";
+import { SubAgentInfo, setStatus } from "./registry.js";
 
 const IDLE_TIMEOUT_MS = 60_000;
 const MAX_TURNS = 10;
@@ -13,9 +14,9 @@ const EXCLUDED_TOOLS = ["agent_spawn", "agent_list", "agent_kill"];
 const SYSTEM_PROMPT =
   "Sei un sub-agent creato da un agent principale (\"main\") per svolgere un compito. " +
   "Usa i tool a tua disposizione quando necessario. " +
-  "Non conosci la data odierna: per qualsiasi domanda su date usa sempre il tool date. " +
   "La tua risposta finale viene inviata automaticamente a main: usa agent_send (to: \"main\") solo per fare " +
   "una domanda o dare un aggiornamento mentre stai ancora lavorando. " +
+  "Lavori in background: l'utente parla solo con main, quindi scrivi risposte brevi e utili a main. " +
   "Se un messaggio di main non richiede azioni, rispondi in una riga.";
 
 function subAgentTools(): Record<string, AgentTool> {
@@ -38,19 +39,17 @@ export async function runSubAgent(info: SubAgentInfo, rl: readline.Interface): P
     { role: "system", content: SYSTEM_PROMPT },
     { role: "user", content: info.prompt },
   ];
-  const label = `[${info.id}]`;
   const { signal } = info.controller;
 
   try {
     for (let turn = 0; turn < MAX_TURNS; turn++) {
       if (signal.aborted) return;
-      info.status = "running";
+      setStatus(info, "running");
       const { finalText } = await runSteps({
         context: { agentId: info.id },
         messages,
         tools: subAgentTools(),
         rl,
-        label,
         signal,
         beforeStep: async () => {
           for (const message of await readInbox()) messages.push(toConversationMessage(message));
@@ -63,16 +62,16 @@ export async function runSubAgent(info: SubAgentInfo, rl: readline.Interface): P
       }
 
       if (signal.aborted) return;
-      info.status = "idle";
+      setStatus(info, "idle");
       const incoming = await waitForMessages(readInbox, signal);
       if (signal.aborted) return;
       if (!incoming.length) break;
       for (const message of incoming) messages.push(toConversationMessage(message));
     }
-    info.status = "finished";
+    setStatus(info, "finished");
   } catch (err: any) {
     if (signal.aborted) return;
-    info.status = "error";
+    setStatus(info, "error");
     await sendMessage(info.id, "to-main", info.id, MAIN_AGENT_ID, `ERRORE: ${err.message}`);
   }
 }

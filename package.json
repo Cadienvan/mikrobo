@@ -19,6 +19,11 @@
   },
   "imports": {
     "#agents/*": "./dist/agents/*",
-    "#tools/*": "./dist/tools/*"
+    "#tools/*": "./dist/tools/*",
+    "#approvals.js": "./dist/approvals.js",
+    "#permissions.js": "./dist/permissions.js"
+  },
+  "bin": {
+    "mikrobo": "dist/index.js"
   }
 }
