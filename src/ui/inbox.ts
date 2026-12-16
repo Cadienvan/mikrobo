@@ -1,18 +1,11 @@
-import { emit } from "../agents/activity.js";
-import { MAIN_AGENT_ID } from "../agents/constants.js";
+import { current } from "../conversation.js";
+import { stateChanged } from "../hub.js";
 
-// Messaggi scritti nella pagina web: il loop principale li legge come se fossero input da terminale.
-const queue: string[] = [];
-let listener: (() => void) | null = null;
-
+// Messaggi scritti nella pagina web: il loop della conversazione li legge come input, e solo allora entrano nella sessione.
 export function pushWebInput(text: string): void {
-  queue.push(text);
-  emit(MAIN_AGENT_ID, "user", text, undefined, "web");
-  listener?.();
-}
-
-export const takeWebInput = (): string | undefined => queue.shift();
-
-export function onWebInput(fn: (() => void) | null): void {
-  listener = fn;
+  const conversation = current();
+  conversation.webInputs.push(text);
+  if (conversation.scheduled) conversation.scheduled.autoDestroy = false;
+  stateChanged();
+  conversation.wake?.();
 }

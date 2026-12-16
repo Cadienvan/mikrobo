@@ -1,10 +1,23 @@
-import * as fs from "node:fs/promises";
+import * as fs from "node:fs";
 import * as http from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { AddressInfo } from "node:net";
-import { Answer, answerFromWeb, pendingApprovals } from "../approvals.js";
-import { getSessionId, sessionFile } from "../agents/sessions.js";
-import { isNetworkOn } from "../network.js";
+import { Answer, answerApproval, pendingApprovals } from "../approvals.js";
+import { listCatalog, modelIssue } from "../agents/catalog.js";
+import { applyTier, getEffort, getModel, matchingTier, setModel } from "../agents/model.js";
+import { isActive, killSubAgent } from "../agents/registry.js";
+import { listSessions, readSession, sessionFile } from "../agents/sessions.js";
+import { contextUsage } from "../agents/usage.js";
+import { Conversation, conversations, current, findConversation, runIn } from "../conversation.js";
+import { answerQuestion, openQuestions } from "../questions.js";
+import { subscribe } from "../hub.js";
+import { closeConversation, openConversation, resumableConfig, sessionOpenIn, stopTurn } from "../lifecycle.js";
+import { runEphemeral } from "../commands/index.js";
+import { applyEffort } from "../commands/model.js";
+import { TIERS, Tier, loadConfig, setTierConfig } from "../config.js";
+import { isNetworkOn, setNetwork } from "../network.js";
+import { schedules } from "../schedules/store.js";
+import { WORKSPACE } from "../tools/files/paths.js";
 import { pushWebInput } from "./inbox.js";
 import { PAGE } from "./page.js";
 
@@ -14,15 +27,134 @@ const MAX_BODY_BYTES = 64 * 1024;
 const TOKEN_HEADER = "x-mikrobo-token";
 const ANSWERS: Answer[] = ["yes", "no", "always"];
 
-async function readEvents(since: number) {
-  const lines = (await fs.readFile(sessionFile(), "utf-8").catch(() => "")).split("\n").filter(Boolean);
+function readHistory(sessionId: string): unknown[] {
+  const text = fs.readFileSync(sessionFile(sessionId), "utf-8");
+  return text.split("\n").filter(Boolean).map((line) => JSON.parse(line));
+}
+
+function readState(conversation: Conversation) {
+  const tiers = loadConfig().models;
   return {
-    events: lines.slice(since).map((line) => JSON.parse(line)),
-    next: lines.length,
-    session: getSessionId(),
+    type: "state",
+    workspace: WORKSPACE,
+    tabs: [...conversations.values()].map((c) => ({
+      id: c.tabId,
+      session: c.sessionId,
+      title: c.title,
+      busy: c.busy,
+      pending: c.pending.length + c.questions.length,
+      model: c.model,
+      effort: c.effort ?? null,
+      tier: matchingTier(c, tiers),
+    })),
     network: isNetworkOn(),
-    pending: pendingApprovals(),
+    context: contextUsage(conversation),
+    pending: pendingApprovals(conversation),
+    questions: openQuestions(conversation),
+    queued: conversation.webInputs,
   };
+}
+
+// Una riga JSON per aggiornamento: prima l'intera sessione ("reset"), poi solo le novità.
+// Lettura e iscrizione sono sincrone: nessun evento può cadere tra le due.
+function openStream(res: http.ServerResponse, conversation: Conversation): void {
+  res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" });
+  const send = (message: unknown) => res.write(JSON.stringify(message) + "\n");
+
+  const sendSession = () =>
+    send({
+      type: "reset",
+      tab: conversation.tabId,
+      session: conversation.sessionId,
+      events: readHistory(conversation.sessionId),
+      busy: conversation.busy,
+      activeAgents: [...conversation.agents.values()].filter(isActive).map((a) => a.id),
+      partials: Object.fromEntries(conversation.partials),
+    });
+
+  let stateQueued = false;
+  const queueState = () => {
+    if (stateQueued) return;
+    stateQueued = true;
+    setImmediate(() => {
+      stateQueued = false;
+      if (res.writable) send(readState(conversation));
+    });
+  };
+
+  sendSession();
+  send(readState(conversation));
+  const unsubscribe = subscribe((update) => {
+    if (update.type === "state") {
+      if (!conversation.closed) return queueState();
+      unsubscribe();
+      return void res.end();
+    }
+    if (update.conversation !== conversation) return;
+    if (update.type === "session") sendSession();
+    else if (update.type === "event") send({ type: "event", event: update.event });
+    else send({ type: "delta", agent: update.agent, text: update.text });
+  });
+  res.on("close", unsubscribe);
+}
+
+async function readConfig() {
+  const tiers = loadConfig().models;
+  const catalog = await listCatalog().catch(() => null);
+  return {
+    main: { model: getModel(), effort: getEffort() ?? null, tier: matchingTier(current()) },
+    tiers: Object.fromEntries(TIERS.map((t) => [t, { model: tiers[t]?.model ?? null, effort: tiers[t]?.effort ?? null }])),
+    models: catalog ?? [],
+    ...(catalog ? {} : { warning: "Ollama non risponde: elenco dei modelli non disponibile" }),
+  };
+}
+
+// Stesse regole dei comandi /model e /effort: "main" è la tab della richiesta, gli altri target sono i tier.
+// Con "main" si può indicare un tier: la tab ne prende modello ed effort.
+async function writeConfig(body: any): Promise<string | null> {
+  const { target, model, effort, tier } = body ?? {};
+  if (target !== "main" && !TIERS.includes(target)) return "target non valido";
+  if (tier !== undefined) {
+    if (target !== "main" || !TIERS.includes(tier)) return "tier non valido";
+    const preset = loadConfig().models[tier as Tier]?.model;
+    const issue = preset && modelIssue(await listCatalog(), preset);
+    if (issue) return `il modello del tier ${tier}, ${preset}, non è utilizzabile (${issue})`;
+    applyTier(tier);
+    return null;
+  }
+  if (model !== undefined && model !== null) {
+    if (typeof model !== "string") return "modello non valido";
+    const issue = modelIssue(await listCatalog(), model);
+    if (issue) return `modello non utilizzabile (${issue})`;
+    if (target === "main") setModel(model);
+    else setTierConfig(target as Tier, { model });
+  }
+  if (effort !== undefined) {
+    const error = applyEffort(effort ?? "default", target === "main" ? undefined : target);
+    if (/non valido/.test(error)) return error;
+  }
+  return null;
+}
+
+const readSchedules = () => ({ schedules: schedules.list().map((s) => ({ ...s, here: s.workspace === WORKSPACE })) });
+
+// Stesse operazioni di /schedule: gli errori arrivano alla pagina come 400.
+async function changeSchedule({ action, id, cadence }: any): Promise<void> {
+  if (typeof id !== "string") throw new Error("id mancante");
+  if (action === "pause") await schedules.pause(id);
+  else if (action === "resume") await schedules.resume(id);
+  else if (action === "delete") await schedules.remove(id);
+  else if (action === "edit" && typeof cadence === "string") await schedules.edit(id, cadence);
+  else throw new Error("azione non valida");
+}
+
+async function openSessionTab(session: string): Promise<Conversation> {
+  const open = sessionOpenIn(session);
+  if (open) return open;
+  const saved = readSession(session);
+  if (typeof saved === "string") throw new Error(saved);
+  const { config } = await resumableConfig(saved);
+  return sessionOpenIn(saved.id) ?? openConversation(saved.id, saved.messages, config);
 }
 
 function readJson(req: http.IncomingMessage): Promise<any> {
@@ -85,34 +217,100 @@ export async function startUi(): Promise<string> {
   const check = guard(token, () => port);
 
   const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url ?? "/", "http://localhost");
-    const isApi = url.pathname.startsWith("/api/");
-    const reject = check(req, isApi);
-    if (reject) return void res.writeHead(403, { "content-type": "text/plain" }).end(reject);
-
     const json = (status: number, body: unknown) =>
       res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
 
     try {
-      if (req.method === "GET" && url.pathname === "/api/events") {
-        return json(200, await readEvents(Number(url.searchParams.get("since")) || 0));
-      }
-      if (req.method === "POST" && url.pathname === "/api/input") {
-        const { text } = await readJson(req);
-        if (typeof text !== "string" || !text.trim()) return json(400, { error: "testo mancante" });
-        pushWebInput(text.trim());
-        return json(200, { ok: true });
-      }
-      if (req.method === "POST" && url.pathname === "/api/approve") {
-        const { id, answer } = await readJson(req);
-        if (typeof id !== "number" || !ANSWERS.includes(answer)) return json(400, { error: "richiesta non valida" });
-        return json(200, { ok: answerFromWeb(id, answer) });
-      }
-      if (req.method === "GET" && url.pathname === "/") {
-        return void res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(PAGE);
-      }
-      res.writeHead(404).end();
+      const url = new URL(`http://localhost${req.url}`);
+      // Si decide sul percorso normalizzato, lo stesso usato per le rotte: "/./api/input" deve richiedere il token.
+      const reject = check(req, url.pathname.startsWith("/api/"));
+      if (reject) return void res.writeHead(403, { "content-type": "text/plain" }).end(reject);
+
+      // Ogni richiesta api è della tab indicata in ?tab=. Solo lo stream ripiega sulla prima se la tab non esiste più:
+      // le altre agirebbero su una conversazione diversa da quella che l'utente vede.
+      const tabId = url.searchParams.get("tab");
+      if (tabId && !conversations.has(tabId) && url.pathname !== "/api/stream") return json(404, { error: "tab chiusa" });
+      const conversation = findConversation(tabId);
+      if (!conversation) return json(503, { error: "nessuna conversazione" });
+
+      await runIn(conversation, async () => {
+        if (req.method === "GET" && url.pathname === "/api/stream") {
+          return openStream(res, conversation);
+        }
+        if (req.method === "POST" && url.pathname === "/api/stop") {
+          return json(200, { ok: stopTurn(conversation) });
+        }
+        if (req.method === "POST" && url.pathname === "/api/input") {
+          const { text } = await readJson(req);
+          if (typeof text !== "string" || !text.trim()) return json(400, { error: "testo mancante" });
+          const ephemeral = await runEphemeral(text.trim(), { conversation });
+          if (ephemeral) return json(200, { ok: true, ...ephemeral });
+          pushWebInput(text.trim());
+          return json(200, { ok: true });
+        }
+        if (req.method === "POST" && url.pathname === "/api/approve") {
+          const { id, answer } = await readJson(req);
+          if (typeof id !== "number" || !ANSWERS.includes(answer)) return json(400, { error: "richiesta non valida" });
+          return json(200, { ok: answerApproval(id, answer) });
+        }
+        if (req.method === "POST" && url.pathname === "/api/answer") {
+          const { ids, text, recommended, restOfTurn } = await readJson(req);
+          const answer = typeof text === "string" ? text.trim() : "";
+          // Gli id espliciti evitano di accettare una domanda arrivata mentre l'utente faceva clic.
+          if (!Array.isArray(ids) || (!answer && recommended !== true)) return json(400, { error: "risposta non valida" });
+          const done = ids.filter((id) => answerQuestion(id, answer || undefined, restOfTurn === true));
+          return json(200, { ok: done.length > 0 });
+        }
+        if (req.method === "GET" && url.pathname === "/api/sessions") {
+          return json(200, {
+            current: conversation.sessionId,
+            sessions: listSessions().map((s) => ({ ...s, openIn: sessionOpenIn(s.id)?.tabId ?? null })),
+          });
+        }
+        if (req.method === "GET" && url.pathname === "/api/config") {
+          return json(200, await readConfig());
+        }
+        if (req.method === "POST" && url.pathname === "/api/config") {
+          const error = await writeConfig(await readJson(req));
+          return error ? json(400, { error }) : json(200, await readConfig());
+        }
+        if (req.method === "POST" && url.pathname === "/api/network") {
+          const { on } = await readJson(req);
+          if (typeof on !== "boolean") return json(400, { error: "valore non valido" });
+          setNetwork(on);
+          return json(200, { network: on });
+        }
+        if (req.method === "POST" && url.pathname === "/api/tabs/new") {
+          const { session } = await readJson(req);
+          const opened = typeof session === "string" ? await openSessionTab(session) : openConversation();
+          return json(200, { tab: opened.tabId });
+        }
+        if (req.method === "GET" && url.pathname === "/api/schedules") {
+          return json(200, readSchedules());
+        }
+        if (req.method === "POST" && url.pathname === "/api/schedules") {
+          await changeSchedule(await readJson(req));
+          return json(200, readSchedules());
+        }
+        if (req.method === "GET" && url.pathname === "/api/schedules/runs") {
+          return json(200, { runs: schedules.history(url.searchParams.get("id") ?? "").runs });
+        }
+        if (req.method === "POST" && url.pathname === "/api/tabs/close") {
+          const { id } = await readJson(req);
+          const target = conversations.get(id);
+          return json(200, { ok: target ? closeConversation(target) : false });
+        }
+        if (req.method === "POST" && url.pathname === "/api/agents/kill") {
+          const { id } = await readJson(req);
+          return json(200, { ok: typeof id === "string" && killSubAgent(id) });
+        }
+        if (req.method === "GET" && url.pathname === "/") {
+          return void res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(PAGE);
+        }
+        res.writeHead(404).end();
+      });
     } catch (err: any) {
+      if (res.headersSent) return void res.destroy();
       json(400, { error: err.message });
     }
   });
@@ -121,7 +319,6 @@ export async function startUi(): Promise<string> {
     try {
       await listen(server, DEFAULT_PORT + attempt);
       port = (server.address() as AddressInfo).port;
-      server.unref();
       return `http://localhost:${port}/?token=${token}`;
     } catch (err: any) {
       if (err.code !== "EADDRINUSE") throw err;

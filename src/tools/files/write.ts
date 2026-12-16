@@ -16,8 +16,8 @@ export default defineTool({
     },
     required: ["path", "content"],
   },
-  exec: async ({ path, content }, _rl, { agentId }) => {
-    const decision = await authorize({ agentId, action: "write_file", path });
+  exec: async ({ path, content }, { agentId, signal }) => {
+    const decision = await authorize({ agentId, signal, action: "write_file", path });
     if (!decision.allow) return denial(decision);
 
     const target = resolvePath(path);

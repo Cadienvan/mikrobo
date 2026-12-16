@@ -1,137 +1,138 @@
 #!/usr/bin/env node
 import { Message } from "ollama";
-import * as readline from "node:readline/promises";
 import { runSteps } from "./agents/run-steps.js";
-import { getModel } from "./agents/model.js";
-import { resetLastUsage } from "./agents/usage.js";
-import { newSession } from "./agents/sessions.js";
 import { runCommand } from "./commands/index.js";
-import { bindTerminal, hasPending, setInputActive, settled } from "./approvals.js";
+import { listCatalog, modelIssue } from "./agents/catalog.js";
 import { emit } from "./agents/activity.js";
-import { MAIN_AGENT_ID, POLL_INTERVAL_MS } from "./agents/constants.js";
+import { DEFAULT_MODEL, MAIN_AGENT_ID, POLL_INTERVAL_MS } from "./agents/constants.js";
 import { toConversationMessage } from "./agents/mailbox.js";
 import { drainMainInbox } from "./agents/registry.js";
+import { Conversation, runIn } from "./conversation.js";
+import { stateChanged } from "./hub.js";
+import { openConversation, setRunner } from "./lifecycle.js";
+import { noteDelivery, noteInput, noteTurnEnd } from "./schedules/run-state.js";
+import { startScheduler } from "./schedules/runner.js";
+import type { Outcome } from "./schedules/store.js";
 import tools from './tools/index.js';
-import { onWebInput, takeWebInput } from "./ui/inbox.js";
 import { startUi } from "./ui/server.js";
 
 const WORKSPACE = process.cwd();
 
-// Waits for the user's input, but gives up as soon as a sub-agent writes to main.
-// Anche un messaggio scritto nella pagina web interrompe l'attesa: terminale e web sono due ingressi dello stesso input.
-type Input = { input?: string; source: "terminal" | "web"; received: Message[] };
-
-async function waitForInputOrAgents(rl: readline.Interface): Promise<Input> {
-  const queued = takeWebInput();
-  if (queued !== undefined) return { input: queued, source: "web", received: [] };
-
-  const received: Message[] = [];
-  const controller = new AbortController();
-  let polling = false;
-
-  const timer = setInterval(async () => {
-    if (polling) return;
-    polling = true;
-    try {
-      const incoming = await drainMainInbox();
-      if (incoming.length || hasPending()) {
-        for (const message of incoming) received.push(toConversationMessage(message));
-        controller.abort();
-      }
-    } finally {
-      polling = false;
-    }
-  }, POLL_INTERVAL_MS);
-
-  onWebInput(() => controller.abort());
-
-  try {
-    setInputActive(true);
-    const input = await rl.question("\nTu: ", { signal: controller.signal });
-    return { input, source: "terminal", received };
-  } catch (err: any) {
-    if (err.name !== "AbortError") throw err;
-    const web = takeWebInput();
-    return { input: web, source: "web", received };
-  } finally {
-    onWebInput(null);
-    clearInterval(timer);
-    setInputActive(false);
+// Aspetta un messaggio scritto nella pagina web oppure un messaggio da un sub-agent, il primo che arriva.
+function waitForInputOrAgents(conversation: Conversation): Promise<{ input?: string; received: Message[] }> {
+  const queued = conversation.webInputs.shift();
+  if (queued !== undefined || conversation.backlog.length || conversation.closed) {
+    return Promise.resolve({ input: queued, received: conversation.backlog.splice(0) });
   }
+
+  return new Promise((resolve) => {
+    let polling = false;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearInterval(timer);
+      conversation.wake = null;
+      resolve({ input: conversation.webInputs.shift(), received: conversation.backlog.splice(0) });
+    };
+
+    const timer = setInterval(async () => {
+      if (polling) return;
+      polling = true;
+      try {
+        const { sessionId } = conversation;
+        const messages = await readAgentMessages(conversation);
+        if (sessionId === conversation.sessionId) conversation.backlog.push(...messages);
+        if (conversation.backlog.length) finish();
+      } finally {
+        polling = false;
+      }
+    }, POLL_INTERVAL_MS);
+
+    conversation.wake = finish;
+  });
+}
+
+// La sessione ricorda il modello e l'effort dell'ultimo turno, per ripristinarli con /session.
+function recordConfig(conversation: Conversation): void {
+  const config = { model: conversation.model, effort: conversation.effort ?? null };
+  const key = JSON.stringify(config);
+  if (key === conversation.recordedConfig) return;
+  conversation.recordedConfig = key;
+  emit(MAIN_AGENT_ID, "config", "", undefined, undefined, config);
+}
+
+async function readAgentMessages(conversation: Conversation): Promise<Message[]> {
+  const messages = await drainMainInbox();
+  noteDelivery(conversation, messages);
+  return messages.map(toConversationMessage);
+}
+
+// Il loop di una tab: ogni conversazione ne ha uno, e tutto ciò che parte da qui (emit, agenti, approvazioni) le appartiene.
+async function runLoop(conversation: Conversation): Promise<void> {
+  await runIn(conversation, async () => {
+    while (!conversation.closed) {
+      const { input, received } = await waitForInputOrAgents(conversation);
+      if (conversation.closed) break;
+      if (input === undefined && !received.length) continue;
+
+      if (input !== undefined) {
+        emit(MAIN_AGENT_ID, "user", input, undefined, "web");
+        if (input.startsWith("/")) conversation.backlog.unshift(...received);
+        conversation.inCommand = true;
+        const commandOutput = await runCommand(input, { conversation });
+        conversation.inCommand = false;
+        if (commandOutput !== null) {
+          emit(MAIN_AGENT_ID, "command", commandOutput);
+          continue;
+        }
+        noteInput(conversation);
+        conversation.messages.push(...conversation.notes.splice(0));
+        if (!conversation.title) conversation.setTitleFrom(input);
+        conversation.messages.push({ role: "user", content: input });
+      }
+      conversation.messages.push(...received);
+
+      const turn = new AbortController();
+      const agentsBefore = new Set(conversation.agents.keys());
+      let ended: [Outcome, string] = ["stopped", ""];
+      conversation.turn = turn;
+      recordConfig(conversation);
+      try {
+        const { hitLimit, finalText } = await runSteps({
+          context: { agentId: MAIN_AGENT_ID },
+          messages: conversation.messages,
+          tools,
+          signal: AbortSignal.any([conversation.controller.signal, turn.signal]),
+          beforeStep: async () => {
+            conversation.messages.push(...conversation.notes.splice(0), ...conversation.backlog.splice(0));
+            conversation.messages.push(...(await readAgentMessages(conversation)));
+          },
+        });
+        ended = [turn.signal.aborted ? "stopped" : hitLimit ? "limit" : "ok", finalText];
+        if (turn.signal.aborted) emit(MAIN_AGENT_ID, "command", "Turno interrotto.");
+        if (hitLimit) emit(MAIN_AGENT_ID, "command", "Raggiunto il limite massimo di step consecutivi.");
+      } catch (err: any) {
+        ended = ["error", err.message];
+        emit(MAIN_AGENT_ID, "command", `Errore: ${err.message}`);
+      } finally {
+        conversation.turn = null;
+        noteTurnEnd(conversation, agentsBefore, ...ended);
+        stateChanged();
+      }
+    }
+  });
 }
 
 async function main() {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-
-  const messages: Message[] = [
-    {
-      role: "system",
-      content:
-        "Sei MIKROBO, un coordinatore di agenti locale che opera in un loop. " +
-        "Hai un contesto limitato e prezioso: non riempirlo. " +
-        "Il tuo lavoro principale è delegare con agent_spawn: esplorare cartelle, leggere file, scrivere o modificare codice, " +
-        "eseguire codice e fare ricerche vanno affidati a sub-agent, che lavorano in parallelo in un contesto proprio. " +
-        "Fai da solo solo ciò che è banale (una risposta diretta, una lettura minuscola). " +
-        "Dai a ogni sub-agent istruzioni complete e autosufficienti (non vede questa conversazione) " +
-        "e chiedi risposte brevi, con solo il risultato utile. " +
-        "Scegli il modello del sub-agent in base all'impatto del compito: chiama models_list per vedere i tier configurati, " +
-        "poi usa tier \"low\" per lavoro meccanico (cercare, leggere, riassumere), \"medium\" per implementazioni normali, " +
-        "\"high\" per ragionamento complesso, decisioni di design o modifiche rischiose. " +
-        "Hai comunque a disposizione list_files, read_file, write_file, edit_file, delete_file " +
-        "(delete_file funziona solo dentro la cartella di lavoro), run_code per JavaScript e bash per comandi di shell: " +
-        "bash e run_code girano in una sandbox (scrittura solo nella cartella di lavoro, rete di norma spenta) " +
-        "e ogni esecuzione richiede l'approvazione dell'utente, quindi usali con parsimonia e un comando alla volta. " +
-        "I messaggi dei sub-agent arrivano come \"[messaggio da agent-N]\" e puoi rispondere con agent_send. " +
-        "L'utente parla solo con te: i sub-agent lavorano in background e l'utente li vede solo in una vista laterale. " +
-        "Quando ricevi i loro risultati, rielaborali e rispondi tu all'utente, senza chiedergli di parlare con loro. " +
-        "Quando hai completato il compito, rispondi all'utente in modo conciso.",
-    },
-  ];
-
-  bindTerminal(rl);
-  newSession();
+  setRunner(runLoop);
+  openConversation();
   const uiUrl = await startUi();
-  console.log(`MIKROBO (${getModel()}) attivo in: ${WORKSPACE}`);
-  console.log(`Pagina web (conversazione, approvazioni, agenti): ${uiUrl}`);
-
-  while (true) {
-    const { input, source, received } = await waitForInputOrAgents(rl);
-    await settled();
-    if (input === undefined && !received.length) continue;
-
-    if (input !== undefined) {
-      if (!input.trim()) continue;
-      const commandOutput = await runCommand(input.trim(), {
-        messages,
-        resetMessages: (history) => {
-          messages.splice(1, messages.length, ...history);
-          resetLastUsage();
-        },
-      });
-      if (commandOutput !== null) {
-        if (source === "terminal") emit(MAIN_AGENT_ID, "user", input);
-        emit(MAIN_AGENT_ID, "command", commandOutput);
-        continue;
-      }
-      messages.push({ role: "user", content: input });
-      if (source === "terminal") emit(MAIN_AGENT_ID, "user", input);
-    }
-    messages.push(...received);
-
-    const { hitLimit } = await runSteps({
-      context: { agentId: MAIN_AGENT_ID },
-      messages,
-      tools,
-      rl,
-      beforeStep: async () => {
-        for (const message of await drainMainInbox()) messages.push(toConversationMessage(message));
-      },
-    });
-
-    if (hitLimit) {
-      console.log("\n[Harness] Raggiunto il limite massimo di step consecutivi.");
-    }
-  }
+  startScheduler();
+  const issue = modelIssue(await listCatalog().catch(() => [{ name: DEFAULT_MODEL }]), DEFAULT_MODEL);
+  if (issue) console.warn(`Attenzione: il modello predefinito ${DEFAULT_MODEL} non è utilizzabile (${issue}). Cambialo dalla pagina o con OLLAMA_MODEL.`);
+  console.log(`MIKROBO (${DEFAULT_MODEL}) attivo in: ${WORKSPACE}`);
+  console.log(`Apri nel browser: ${uiUrl}`);
 }
 
 main();

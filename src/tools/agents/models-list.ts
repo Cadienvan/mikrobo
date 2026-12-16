@@ -1,22 +1,21 @@
-import ollama from "ollama";
-import { getModel } from "#agents/model.js";
+import { listCatalog, usableNames } from "#agents/catalog.js";
+import { getEffort, getModel } from "#agents/model.js";
 import { TIERS, loadConfig } from "#config.js";
 import { defineTool } from "#tools/models.js";
 
 export default defineTool({
   name: "models_list",
   description:
-    "Lists the Ollama models installed locally and the tier configured by the user for each (high, medium, low). " +
+    "Lists the installed Ollama models that can use tools and the model and reasoning effort (off, low, medium, high) configured by the user for each tier (high, medium, low). " +
     "Use it to choose the model of a sub-agent before agent_spawn.",
   parameters: { properties: {} },
   exec: async () => {
-    const { models } = await ollama.list();
     const tiers = loadConfig().models;
     return JSON.stringify(
       {
-        current: getModel(),
+        current: { model: getModel(), effort: getEffort() ?? null },
         tiers: Object.fromEntries(TIERS.map((t) => [t, tiers[t] ?? null])),
-        installed: models.map((m) => m.name),
+        installed: usableNames(await listCatalog()),
       },
       null,
       2

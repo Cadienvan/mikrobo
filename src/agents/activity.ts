@@ -1,9 +1,23 @@
 import * as fs from "node:fs";
-import { sessionFile } from "./sessions.js";
-import { clearThinkingLine } from "./thinking.js";
+import { current } from "../conversation.js";
+import { publish, stateChanged } from "../hub.js";
 import { MAIN_AGENT_ID } from "./constants.js";
+import { sessionFile } from "./sessions.js";
 
-export type ActivityKind = "user" | "assistant" | "tool" | "message" | "spawn" | "status" | "approval" | "command" | "thinking" | "usage";
+export type ActivityKind =
+  | "user"
+  | "answer"
+  | "assistant"
+  | "tool"
+  | "tool_result"
+  | "message"
+  | "spawn"
+  | "status"
+  | "approval"
+  | "command"
+  | "config"
+  | "thinking"
+  | "usage";
 
 export type ActivityEvent = {
   ts: string;
@@ -13,53 +27,50 @@ export type ActivityEvent = {
   to?: string;
   tokens?: { input: number; output: number };
   source?: "web";
+  data?: Record<string, unknown>;
 };
 
-
-const GREY = "\x1b[90m";
-const RESET = "\x1b[0m";
-const TERMINAL_MAX_CHARS = 140;
 const LOG_MAX_CHARS = 4000;
+const DATA_MAX_CHARS = 20_000;
 
-function oneLine(text: string): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length > TERMINAL_MAX_CHARS ? `${flat.slice(0, TERMINAL_MAX_CHARS)}…` : flat;
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
+
+// Gli argomenti dei tool (es. il contenuto di un file) restano interi più a lungo del testo, perché la pagina li mostra espandibili.
+function clipData(data: Record<string, unknown>): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(data, (_key, value) => (typeof value === "string" ? clip(value, DATA_MAX_CHARS) : value)));
 }
 
-function render(event: ActivityEvent): void {
-  const { agent, kind, text, to, tokens, source } = event;
-
-  if (kind === "thinking") return;
-  clearThinkingLine();
-  if (kind === "usage") {
-    return console.log(`${GREY}  ${agent} token: ${tokens?.input ?? 0} in · ${tokens?.output ?? 0} out${RESET}`);
-  }
-
-  if (agent === MAIN_AGENT_ID && kind === "assistant") return console.log(`\nAgente: ${text}`);
-  if (kind === "command") return console.log(`\n${text}`);
-  if (kind === "user" && source === "web") return console.log(`\nTu (web): ${text}`);
-  if (kind === "user" || kind === "approval") return;
-
-  const grey = (line: string) => console.log(`${GREY}  ${line}${RESET}`);
-  if (kind === "tool") return grey(`${agent} → ${oneLine(text)}`);
-  if (kind === "message") return grey(`${agent} ▸ ${to}: ${oneLine(text)}`);
-  if (kind === "spawn") return grey(`${agent} avviato: ${oneLine(text)}`);
-  if (kind === "status") return grey(`${agent} ${text}`);
-  grey(`${agent}: ${oneLine(text)}`);
+// Un solo punto di uscita: l'evento va nel file della sessione e alle pagine web collegate.
+function record(event: ActivityEvent): void {
+  const conversation = current();
+  // Dopo un cambio di sessione gli agenti fermati stanno ancora chiudendo: i loro ultimi eventi non sono della sessione nuova.
+  if (event.agent !== MAIN_AGENT_ID && !conversation.agents.has(event.agent)) return;
+  fs.appendFileSync(sessionFile(conversation.sessionId), JSON.stringify(event) + "\n");
+  publish({ type: "event", conversation, event });
+  stateChanged();
 }
 
-// Un solo punto di uscita: l'evento va nel file (letto dalla UI) e nel terminale (grigio per i sub-agent).
-export function emit(agent: string, kind: ActivityKind, text: string, to?: string, source?: "web"): void {
+// Il dialogo resta intero: si copia dalla pagina e si ripristina con /session.
+const DIALOGUE: ActivityKind[] = ["user", "assistant", "answer"];
+
+export function emit(
+  agent: string,
+  kind: ActivityKind,
+  text: string,
+  to?: string,
+  source?: "web",
+  data?: Record<string, unknown>
+): void {
   const event: ActivityEvent = {
     ts: new Date().toISOString(),
     agent,
     kind,
-    text: text.length > LOG_MAX_CHARS ? `${text.slice(0, LOG_MAX_CHARS)}…` : text,
+    text: DIALOGUE.includes(kind) ? text : clip(text, LOG_MAX_CHARS),
     ...(to ? { to } : {}),
     ...(source ? { source } : {}),
+    ...(data ? { data: clipData(data) } : {}),
   };
-  fs.appendFileSync(sessionFile(), JSON.stringify(event) + "\n");
-  render(event);
+  record(event);
 }
 
 export function emitThinking(agent: string, on: boolean): void {
@@ -67,7 +78,5 @@ export function emitThinking(agent: string, on: boolean): void {
 }
 
 export function emitUsage(agent: string, input: number, output: number): void {
-  const event: ActivityEvent = { ts: new Date().toISOString(), agent, kind: "usage", text: "", tokens: { input, output } };
-  fs.appendFileSync(sessionFile(), JSON.stringify(event) + "\n");
-  render(event);
+  record({ ts: new Date().toISOString(), agent, kind: "usage", text: "", tokens: { input, output } });
 }

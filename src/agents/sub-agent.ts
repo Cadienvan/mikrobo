@@ -1,78 +1,64 @@
-import { Message } from "ollama";
-import * as readline from "node:readline/promises";
-import { runSteps } from "./run-steps.js";
+import { AGENT_TOOLS_FOR_MAIN } from "#tools/agents/main-only.js";
 import tools from "#tools/index.js";
 import { AgentTool } from "#tools/models.js";
-import { MAIN_AGENT_ID, POLL_INTERVAL_MS } from "./constants.js";
-import { createReader, sendMessage, toConversationMessage } from "./mailbox.js";
-import { SubAgentInfo, setStatus } from "./registry.js";
-
-const IDLE_TIMEOUT_MS = 60_000;
-const MAX_TURNS = 10;
-const EXCLUDED_TOOLS = ["agent_spawn", "agent_list", "agent_kill"];
+import { MAIN_AGENT_ID } from "./constants.js";
+import { MessageType, sendMessage, toConversationMessage } from "./mailbox.js";
+import { AgentStatus, SubAgentInfo, setStatus } from "./registry.js";
+import { runSteps } from "./run-steps.js";
 
 const SYSTEM_PROMPT =
   "Sei un sub-agent creato da un agent principale (\"main\") per svolgere un compito. " +
   "Usa i tool a tua disposizione quando necessario. " +
-  "La tua risposta finale viene inviata automaticamente a main: usa agent_send (to: \"main\") solo per fare " +
-  "una domanda o dare un aggiornamento mentre stai ancora lavorando. " +
-  "Lavori in background: l'utente parla solo con main, quindi scrivi risposte brevi e utili a main. " +
-  "Se un messaggio di main non richiede azioni, rispondi in una riga.";
+  "Il tuo è un contratto: la risposta che dai senza chiamare tool è la consegna finale, viene inviata a main e ti chiude. " +
+  "Consegna quindi solo a lavoro finito, con il risultato completo e breve: niente saluti, niente \"resto in attesa\". " +
+  "Se prima di consegnare ti serve una risposta da main, usa agent_send (to: \"main\") con wait_reply true; " +
+  "senza wait_reply è solo un aggiornamento. " +
+  "Lavori in background: l'utente conversa solo con main. " +
+  "Se ti manca una decisione che spetta all'utente e cambia il tuo lavoro, chiedila con question, proponendo la risposta che consigli.";
 
 function subAgentTools(): Record<string, AgentTool> {
-  return Object.fromEntries(Object.entries(tools).filter(([name]) => !EXCLUDED_TOOLS.includes(name)));
+  return Object.fromEntries(Object.entries(tools).filter(([name]) => !AGENT_TOOLS_FOR_MAIN.includes(name)));
 }
 
-async function waitForMessages(read: ReturnType<typeof createReader>, signal: AbortSignal) {
-  const deadline = Date.now() + IDLE_TIMEOUT_MS;
-  while (Date.now() < deadline && !signal.aborted) {
-    const messages = await read();
-    if (messages.length) return messages;
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-  }
-  return [];
+// La consegna chiude l'agente: da qui in poi solo agent_reopen, chiamato da main, può rimetterlo al lavoro.
+async function close(info: SubAgentInfo, status: AgentStatus, type: MessageType, content: string, error?: string): Promise<void> {
+  setStatus(info, status, error);
+  await sendMessage(info.id, "to-main", info.id, MAIN_AGENT_ID, content, type);
 }
 
-export async function runSubAgent(info: SubAgentInfo, rl: readline.Interface): Promise<void> {
-  const readInbox = createReader(info.id, "to-sub");
-  const messages: Message[] = [
-    { role: "system", content: SYSTEM_PROMPT },
-    { role: "user", content: info.prompt },
-  ];
+export async function runSubAgent(info: SubAgentInfo): Promise<void> {
+  const { messages } = info;
+  if (!messages.length) messages.push({ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: info.prompt });
   const { signal } = info.controller;
+  const readInbox = async () => (await info.readFromMain()).map(toConversationMessage);
 
   try {
-    for (let turn = 0; turn < MAX_TURNS; turn++) {
-      if (signal.aborted) return;
-      setStatus(info, "running");
-      const { finalText } = await runSteps({
+    while (!signal.aborted) {
+      const { finalText, hitLimit } = await runSteps({
         context: { agentId: info.id },
         messages,
         tools: subAgentTools(),
-        rl,
         signal,
         model: info.model,
+        effort: info.effort,
         beforeStep: async () => {
-          for (const message of await readInbox()) messages.push(toConversationMessage(message));
+          messages.push(...(await readInbox()));
         },
       });
-
       if (signal.aborted) return;
-      if (finalText) {
-        await sendMessage(info.id, "to-main", info.id, MAIN_AGENT_ID, finalText);
+      if (hitLimit) {
+        const reason = "Limite di passi raggiunto senza consegnare un risultato";
+        return await close(info, "error", "error", reason, reason);
       }
 
+      // Istruzioni di main arrivate durante l'ultima generazione: la consegna non ne ha tenuto conto.
+      const late = await readInbox();
       if (signal.aborted) return;
-      setStatus(info, "idle");
-      const incoming = await waitForMessages(readInbox, signal);
-      if (signal.aborted) return;
-      if (!incoming.length) break;
-      for (const message of incoming) messages.push(toConversationMessage(message));
+      if (!late.length) return await close(info, "finished", "result", finalText || "(nessun testo nella risposta finale)");
+      messages.push(...late);
     }
-    setStatus(info, "finished");
   } catch (err: any) {
     if (signal.aborted) return;
-    setStatus(info, "error");
-    await sendMessage(info.id, "to-main", info.id, MAIN_AGENT_ID, `ERRORE: ${err.message}`);
+    await close(info, "error", "error", err.message, err.message);
   }
 }

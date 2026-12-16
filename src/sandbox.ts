@@ -93,9 +93,10 @@ function append(buffer: string, chunk: Buffer): string {
   return next.length > MAX_BUFFER_CHARS ? next.slice(-MAX_BUFFER_CHARS) : next;
 }
 
-// Il comando gira in un process group proprio: al timeout si uccide l'intero gruppo, compresi i processi in background.
-export async function runSandboxed(file: string, argv: string[]): Promise<string> {
+// Il comando gira in un process group proprio: al timeout o allo stop si uccide l'intero gruppo, compresi i processi in background.
+export async function runSandboxed(file: string, argv: string[], signal: AbortSignal): Promise<string> {
   const command = await sandboxed(file, argv);
+  signal.throwIfAborted();
 
   return await new Promise<string>((resolve) => {
     const child = spawn(command.file, command.argv, {
@@ -118,16 +119,20 @@ export async function runSandboxed(file: string, argv: string[]): Promise<string
       killGroup();
     }, TIMEOUT_MS);
 
+    signal.addEventListener("abort", killGroup, { once: true });
+
     child.stdout.on("data", (chunk) => (stdout = append(stdout, chunk)));
     child.stderr.on("data", (chunk) => (stderr = append(stderr, chunk)));
     child.on("error", (err) => {
       clearTimeout(timer);
+      signal.removeEventListener("abort", killGroup);
       resolve(`exit code: errore\n--- stderr ---\n${err.message}`);
     });
     child.on("close", (code) => {
       clearTimeout(timer);
+      signal.removeEventListener("abort", killGroup);
       killGroup();
-      const status = timedOut ? "timeout" : String(code ?? "errore");
+      const status = timedOut ? "timeout" : signal.aborted ? "interrotto dall'utente" : String(code ?? "errore");
       resolve(
         `exit code: ${status}${timedOut ? ` (oltre ${TIMEOUT_MS / 1000}s)` : ""}\n` +
           `--- stdout ---\n${tail(stdout)}\n--- stderr ---\n${tail(stderr)}`

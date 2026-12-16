@@ -2,6 +2,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomBytes } from "node:crypto";
 import { Message } from "ollama";
+import { answerNote } from "../questions.js";
+import { ModelConfig, isEffort } from "../config.js";
 import { DATA_DIR, MAIN_AGENT_ID } from "./constants.js";
 
 export type SessionInfo = { id: string; startedAt: string; turns: number; preview: string; updatedAt: number };
@@ -10,16 +12,13 @@ const SESSIONS_DIR = path.join(DATA_DIR, "sessions");
 const LIST_LIMIT = 30;
 const PREVIEW_CHARS = 60;
 
-let currentId = "";
-
-export const getSessionId = (): string => currentId;
-export const sessionFile = (id = currentId): string => path.join(SESSIONS_DIR, `${id}.jsonl`);
+export const sessionFile = (id: string): string => path.join(SESSIONS_DIR, `${id}.jsonl`);
 
 export function newSession(): string {
   fs.mkdirSync(SESSIONS_DIR, { recursive: true });
-  currentId = randomBytes(4).toString("hex");
-  fs.writeFileSync(sessionFile(), "");
-  return currentId;
+  const id = randomBytes(4).toString("hex");
+  fs.writeFileSync(sessionFile(id), "");
+  return id;
 }
 
 function readEvents(id: string): any[] {
@@ -54,8 +53,11 @@ export function listSessions(): SessionInfo[] {
   return sessions.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, LIST_LIMIT);
 }
 
-// Il testo salvato è quello mostrato all'utente (troncato a LOG_MAX_CHARS, senza tool call): il resume ripristina il dialogo, non lo stato dei tool.
-export function resumeSession(prefix: string): { id: string; messages: Message[] } | string {
+export type SavedSession = { id: string; messages: Message[]; config?: ModelConfig };
+
+// Il testo salvato è quello mostrato all'utente (senza tool call): il resume ripristina il dialogo, non lo stato dei tool.
+// Non cambia la sessione di nessuno: lo fa il chiamante.
+export function readSession(prefix: string): SavedSession | string {
   const matches = fs.existsSync(SESSIONS_DIR)
     ? fs.readdirSync(SESSIONS_DIR).filter((f) => f.endsWith(".jsonl") && f.startsWith(prefix))
     : [];
@@ -64,10 +66,16 @@ export function resumeSession(prefix: string): { id: string; messages: Message[]
 
   const id = matches[0].slice(0, -".jsonl".length);
   const messages: Message[] = [];
+  let config: ModelConfig | undefined;
   for (const e of readEvents(id)) {
     if (isMainTurn(e, "user")) messages.push({ role: "user", content: e.text });
     else if (isMainTurn(e, "assistant")) messages.push({ role: "assistant", content: e.text });
+    else if (e.kind === "answer" && e.agent === MAIN_AGENT_ID) {
+      messages.push({ role: "assistant", content: e.data.question }, { role: "user", content: e.text });
+    } else if (e.kind === "answer") messages.push({ role: "user", content: answerNote(e.agent, e.data.question, e.text) });
+    else if (e.kind === "config" && typeof e.data?.model === "string") {
+      config = { model: e.data.model, effort: isEffort(e.data.effort) ? e.data.effort : undefined };
+    }
   }
-  currentId = id;
-  return { id, messages };
+  return { id, messages, config };
 }

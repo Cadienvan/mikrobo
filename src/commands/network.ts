@@ -8,6 +8,7 @@ export const network: Command = {
   details: [
     "`/network`: mostra lo stato attuale",
     "`/network on|off`: vale per bash e run_code, di tutti gli agenti, fino alla chiusura di MIKROBO",
+    "non riguarda web_fetch, che chiede l'approvazione per dominio, né i modelli cloud",
   ],
   async run(args) {
     const arg = args.trim();

@@ -18,8 +18,8 @@ export default defineTool({
     },
     required: ["path", "new_text"],
   },
-  exec: async ({ path, old_text = "", new_text }, _rl, { agentId }) => {
-    const decision = await authorize({ agentId, action: "edit_file", path });
+  exec: async ({ path, old_text = "", new_text }, { agentId, signal }) => {
+    const decision = await authorize({ agentId, signal, action: "edit_file", path });
     if (!decision.allow) return denial(decision);
 
     const target = resolvePath(path);

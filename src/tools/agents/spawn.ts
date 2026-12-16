@@ -1,25 +1,30 @@
-import ollama from "ollama";
+import { listCatalog, modelIssue, usableNames } from "#agents/catalog.js";
 import { initMailboxes } from "#agents/mailbox.js";
 import { getModel } from "#agents/model.js";
 import { registerSubAgent } from "#agents/registry.js";
 import { runSubAgent } from "#agents/sub-agent.js";
-import { TIERS, Tier, loadConfig } from "#config.js";
+import { Effort, TIERS, Tier, loadConfig } from "#config.js";
 import { defineTool } from "#tools/models.js";
 
-async function resolveModel(tier?: string, model?: string): Promise<{ model: string } | { error: string }> {
-  const installed = (await ollama.list()).models.map((m) => m.name);
+type Resolved = { model: string; effort?: Effort; tier?: Tier; note?: string } | { error: string };
+
+async function resolveModel(tier?: string, model?: string): Promise<Resolved> {
+  const catalog = await listCatalog();
+
+  if (tier && !TIERS.includes(tier as Tier)) return { error: `Tier sconosciuto: ${tier}. Valori: ${TIERS.join(", ")}` };
+  const configured = tier ? loadConfig().models[tier as Tier] : undefined;
 
   if (model) {
-    return installed.includes(model)
-      ? { model }
-      : { error: `Modello non installato: ${model}. Disponibili: ${installed.join(", ")}` };
+    const issue = modelIssue(catalog, model);
+    return issue
+      ? { error: `Modello non utilizzabile (${issue}): ${model}. Disponibili: ${usableNames(catalog).join(", ")}` }
+      : { model, effort: configured?.effort };
   }
-  if (tier) {
-    if (!TIERS.includes(tier as Tier)) return { error: `Tier sconosciuto: ${tier}. Valori: ${TIERS.join(", ")}` };
-    const configured = loadConfig().models[tier as Tier];
-    if (configured && installed.includes(configured)) return { model: configured };
-  }
-  return { model: getModel() };
+  const base = { effort: configured?.effort, tier: tier as Tier | undefined };
+  if (!configured?.model) return { ...base, model: getModel() };
+  const issue = modelIssue(catalog, configured.model);
+  if (!issue) return { ...base, model: configured.model };
+  return { ...base, model: getModel(), note: `il modello del tier ${tier}, ${configured.model}, non è utilizzabile (${issue}): usato quello della tab` };
 }
 
 export default defineTool({
@@ -38,13 +43,14 @@ export default defineTool({
     },
     required: ["prompt"],
   },
-  exec: async ({ prompt, tier, model }, rl) => {
+  exec: async ({ prompt, tier, model }, { signal }) => {
     const resolved = await resolveModel(tier, model);
+    signal.throwIfAborted();
     if ("error" in resolved) return resolved.error;
 
-    const info = registerSubAgent(prompt, resolved.model);
+    const info = registerSubAgent({ prompt, model: resolved.model, effort: resolved.effort, tier: resolved.tier });
     await initMailboxes(info.id);
-    void runSubAgent(info, rl);
-    return `Sub-agent ${info.id} avviato con modello ${resolved.model}`;
+    void runSubAgent(info);
+    return `Sub-agent ${info.id} avviato con modello ${resolved.model}${resolved.effort ? ` (effort: ${resolved.effort})` : ""}${resolved.note ? `. Attenzione: ${resolved.note}` : ""}`;
   },
 });

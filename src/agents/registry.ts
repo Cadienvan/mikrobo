@@ -1,4 +1,9 @@
+import { randomBytes } from "node:crypto";
+import { Message } from "ollama";
+import { denyAll } from "../approvals.js";
+import { current } from "../conversation.js";
 import { emit } from "./activity.js";
+import { Effort, Tier } from "../config.js";
 import { MAIN_AGENT_ID } from "./constants.js";
 import { AgentMessage, createReader } from "./mailbox.js";
 
@@ -8,50 +13,71 @@ export type SubAgentInfo = {
   id: string;
   prompt: string;
   model: string;
+  effort?: Effort;
+  tier?: Tier;
+  error?: string;
   status: AgentStatus;
   startedAt: string;
   controller: AbortController;
+  unread: number; // messaggi per main scritti ma non ancora letti
+  messages: Message[]; // resta dopo la chiusura: una riapertura riparte da qui
   readFromSub: () => Promise<AgentMessage[]>;
+  readFromMain: () => Promise<AgentMessage[]>;
 };
 
-const subAgents = new Map<string, SubAgentInfo>();
-let counter = 0;
-
-export function registerSubAgent(prompt: string, model: string): SubAgentInfo {
-  const id = `agent-${++counter}`;
+export function registerSubAgent({ prompt, model, effort, tier }: Pick<SubAgentInfo, "prompt" | "model" | "effort" | "tier">): SubAgentInfo {
+  const id = `agent-${randomBytes(4).toString("hex")}`;
   const info: SubAgentInfo = {
     id,
     prompt,
     model,
+    effort,
+    tier,
     status: "running",
     startedAt: new Date().toISOString(),
     controller: new AbortController(),
+    unread: 0,
+    messages: [],
     readFromSub: createReader(id, "to-main"),
+    readFromMain: createReader(id, "to-sub"),
   };
-  subAgents.set(id, info);
-  emit(id, "spawn", prompt, model);
+  current().agents.set(id, info);
+  emit(id, "spawn", prompt, model, undefined, { effort: effort ?? null, tier: tier ?? null });
   return info;
 }
 
-export function setStatus(info: SubAgentInfo, status: AgentStatus): void {
+export function setStatus(info: SubAgentInfo, status: AgentStatus, error?: string): void {
   if (info.status === status) return;
   info.status = status;
-  emit(info.id, "status", status);
+  info.error = error;
+  emit(info.id, "status", status, undefined, undefined, error ? { reason: error } : undefined);
 }
 
 export function isActive(info: SubAgentInfo): boolean {
   return info.status === "running" || info.status === "idle";
 }
 
+// Ferma un sub-agent attivo. Restituisce false se non esiste o aveva già terminato.
+export function killSubAgent(id: string): boolean {
+  const target = current().agents.get(id);
+  if (!target || !isActive(target)) return false;
+  setStatus(target, "killed");
+  target.controller.abort();
+  denyAll(current(), id);
+  return true;
+}
+
 export function getSubAgent(id: string): SubAgentInfo | undefined {
-  return subAgents.get(id);
+  return current().agents.get(id);
 }
 
 export function listSubAgents(): SubAgentInfo[] {
-  return [...subAgents.values()];
+  return [...current().agents.values()];
 }
 
 export async function drainMainInbox(): Promise<AgentMessage[]> {
-  const batches = await Promise.all(listSubAgents().map((info) => info.readFromSub()));
+  const agents = listSubAgents();
+  const batches = await Promise.all(agents.map((info) => info.readFromSub()));
+  agents.forEach((info, i) => (info.unread -= batches[i].length));
   return batches.flat().filter((message) => message.to === MAIN_AGENT_ID);
 }

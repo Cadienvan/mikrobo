@@ -1,12 +1,14 @@
 import * as fs from "node:fs/promises";
 import { isNetworkOn } from "#network.js";
+import { current } from "./conversation.js";
 import { requestApproval } from "#approvals.js";
 import { WORKSPACE, isInside, resolvePath, resolveReal } from "#tools/files/paths.js";
 
-export type PermissionRequest = { agentId: string } & (
+export type PermissionRequest = { agentId: string; signal: AbortSignal } & (
   | { action: "write_file" | "edit_file" | "delete_file"; path: string }
   | { action: "run_code"; runner: string; target: string; args: string[] }
   | { action: "bash"; command: string }
+  | { action: "web_fetch"; url: string; host: string }
 );
 
 export type Decision = { allow: true } | { allow: false; reason: string };
@@ -15,8 +17,6 @@ type Verdict =
   | Decision
   | { ask: true; title: string; detail: string; allowAlways: boolean };
 
-const alwaysAllowed = new Set<string>();
-
 async function insideWorkspace(path: string, followFinal: boolean): Promise<{ inside: boolean; root: string; real: string }> {
   const root = await fs.realpath(WORKSPACE);
   const real = await resolveReal(resolvePath(path), followFinal);
@@ -24,7 +24,8 @@ async function insideWorkspace(path: string, followFinal: boolean): Promise<{ in
 }
 
 // Policy: scritture solo nel workspace (fuori, serve l'approvazione dell'utente); cancellazioni solo nel
-// workspace (fuori, negate senza appello); codice eseguibile solo dopo approvazione.
+// workspace (fuori, negate senza appello); codice eseguibile solo dopo approvazione;
+// pagine web solo dopo approvazione del dominio, indipendentemente dalla rete dei comandi.
 async function evaluate(request: PermissionRequest): Promise<Verdict> {
   switch (request.action) {
     case "write_file":
@@ -52,17 +53,26 @@ async function evaluate(request: PermissionRequest): Promise<Verdict> {
         detail: `${request.command}\nrete: ${isNetworkOn() ? "ATTIVA" : "disattivata"}`,
         allowAlways: false,
       };
+    case "web_fetch":
+      return { ask: true, title: `leggere una pagina di ${request.host}`, detail: request.url, allowAlways: true };
   }
 }
 
+// Ciò che copre un "sempre": l'azione, o per le pagine web il singolo dominio.
+const alwaysKey = (request: PermissionRequest): string =>
+  request.action === "web_fetch" ? `web_fetch:${request.host}` : request.action;
+
 export async function authorize(request: PermissionRequest): Promise<Decision> {
   const verdict = await evaluate(request);
+  request.signal.throwIfAborted();
   if (!("ask" in verdict)) return verdict;
 
-  if (alwaysAllowed.has(request.action)) return { allow: true };
+  const { alwaysAllowed } = current();
+  if (alwaysAllowed.has(alwaysKey(request))) return { allow: true };
   const answer = await requestApproval({ agentId: request.agentId, ...verdict });
+  request.signal.throwIfAborted(); // lo Stop chiude la richiesta con un "no" che non è un rifiuto dell'utente
   if (answer === "no") return { allow: false, reason: "l'utente ha rifiutato" };
-  if (answer === "always") alwaysAllowed.add(request.action);
+  if (answer === "always") alwaysAllowed.add(alwaysKey(request));
   return { allow: true };
 }
 

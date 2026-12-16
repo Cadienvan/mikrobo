@@ -14,9 +14,9 @@ export default defineTool({
     },
     required: ["command"],
   },
-  exec: async ({ command }, _rl, { agentId }) => {
-    const decision = await authorize({ agentId, action: "bash", command });
+  exec: async ({ command }, { agentId, signal }) => {
+    const decision = await authorize({ agentId, signal, action: "bash", command });
     if (!decision.allow) return denial(decision);
-    return await runSandboxed("/bin/bash", ["-c", command]);
+    return await runSandboxed("/bin/bash", ["-c", command], signal);
   },
 });

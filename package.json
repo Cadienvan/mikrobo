@@ -6,6 +6,7 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
+    "test": "npm run build && node --test \"dist/**/*.test.js\"",
     "clean": "rm -rf dist",
     "watch": "tsc --watch --preserveWatchOutput",
     "go": "npm run clean && npm run build && npm start",
@@ -24,6 +25,7 @@
     "#commands/*": "./dist/commands/*",
     "#tools/*": "./dist/tools/*",
     "#approvals.js": "./dist/approvals.js",
+    "#questions.js": "./dist/questions.js",
     "#permissions.js": "./dist/permissions.js",
     "#config.js": "./dist/config.js",
     "#network.js": "./dist/network.js",

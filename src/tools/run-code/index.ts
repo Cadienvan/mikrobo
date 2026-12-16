@@ -5,7 +5,7 @@ import { runSandboxed } from "#sandbox.js";
 import { defineTool } from "#tools/models.js";
 import { WORKSPACE, isInside, resolvePath } from "#tools/files/paths.js";
 
-const NODE_EXTENSIONS = [".js", ".mjs", ".cjs"];
+const NODE_EXTENSIONS = [".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"];
 const NPM_SCRIPT_NAME = /^[\w:.-]+$/;
 
 async function buildCommand(runner: string, target: string, args: string[]): Promise<{ file: string; argv: string[] }> {
@@ -34,9 +34,10 @@ async function buildCommand(runner: string, target: string, args: string[]): Pro
 export default defineTool({
   name: "run_code",
   description:
-    "Runs JavaScript code in the workspace and returns exit code, stdout and stderr. Only two runners exist: " +
-    "\"node\" runs the script file given as target (.js, .mjs, .cjs); \"npm\" runs the package.json script " +
-    "named by target (like `npm run <target>`). Nothing else can be executed. 60 seconds timeout. " +
+    "Runs JavaScript or TypeScript code in the workspace and returns exit code, stdout and stderr. Only two runners exist: " +
+    "\"node\" runs the script file given as target (.js, .mjs, .cjs, .ts, .mts, .cts); \"npm\" runs the package.json script " +
+    "named by target (like `npm run <target>`). Nothing else can be executed. " +
+    "TypeScript types are stripped, not checked: no enum or parameter properties, and relative imports need the .ts extension. 60 seconds timeout. " +
     "The user must approve each run. The code runs sandboxed: it can only write inside the workspace and has no network access unless the user turned it on.",
   parameters: {
     properties: {
@@ -46,11 +47,11 @@ export default defineTool({
     },
     required: ["runner", "target"],
   },
-  exec: async ({ runner, target, args = [] }, _rl, { agentId }) => {
-    const decision = await authorize({ agentId, action: "run_code", runner, target, args });
+  exec: async ({ runner, target, args = [] }, { agentId, signal }) => {
+    const decision = await authorize({ agentId, signal, action: "run_code", runner, target, args });
     if (!decision.allow) return denial(decision);
 
     const command = await buildCommand(runner, target, args);
-    return await runSandboxed(command.file, command.argv);
+    return await runSandboxed(command.file, command.argv, signal);
   },
 });
