@@ -59,6 +59,7 @@ export function resetSession(conversation: Conversation, sessionId: string, hist
   conversation.backlog = [];
   conversation.notes = [];
   conversation.alwaysAllowed.clear();
+  conversation.rulesSeen.clear();
   conversation.scheduled = undefined;
   conversation.scheduleId = undefined;
   if (config) conversation.setConfig(config);

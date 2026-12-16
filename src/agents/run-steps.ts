@@ -6,6 +6,7 @@ import { current } from "../conversation.js";
 import { publish } from "../hub.js";
 import { emit, emitThinking, emitUsage } from "./activity.js";
 import { MAIN_AGENT_ID, NUM_CTX } from "./constants.js";
+import { systemPromptFor } from "../rules/context.js";
 import { setLastUsage } from "./usage.js";
 import { getEffort, getModel } from "./model.js";
 
@@ -33,6 +34,7 @@ export type RunStepsOptions = {
   signal: AbortSignal;
   model?: string;
   effort?: Effort;
+  systemPrompt?: string; // prompt di base: a ogni passo diventa messages[0] insieme alle regole in vigore
 };
 
 // Non tutti i modelli supportano `think`: in quel caso si ripete la chiamata senza.
@@ -72,6 +74,10 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
 
   while (steps < MAX_STEPS && !signal.aborted) {
     steps++;
+    if (options.systemPrompt !== undefined && messages[0]?.role === "system") {
+      const prompt = systemPromptFor(options.systemPrompt);
+      if (messages[0].content !== prompt) messages[0].content = prompt; // sul posto: nessun secondo messaggio di sistema
+    }
     await beforeStep?.();
 
     const reply: Message = { role: "assistant", content: "" };

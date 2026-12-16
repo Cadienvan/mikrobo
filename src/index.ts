@@ -7,7 +7,7 @@ import { emit } from "./agents/activity.js";
 import { DEFAULT_MODEL, MAIN_AGENT_ID, POLL_INTERVAL_MS } from "./agents/constants.js";
 import { toConversationMessage } from "./agents/mailbox.js";
 import { drainMainInbox } from "./agents/registry.js";
-import { Conversation, runIn } from "./conversation.js";
+import { Conversation, SYSTEM_PROMPT, runIn } from "./conversation.js";
 import { stateChanged } from "./hub.js";
 import { openConversation, setRunner } from "./lifecycle.js";
 import { noteDelivery, noteInput, noteTurnEnd } from "./schedules/run-state.js";
@@ -102,6 +102,7 @@ async function runLoop(conversation: Conversation): Promise<void> {
         const { hitLimit, finalText } = await runSteps({
           context: { agentId: MAIN_AGENT_ID },
           messages: conversation.messages,
+          systemPrompt: SYSTEM_PROMPT,
           tools,
           signal: AbortSignal.any([conversation.controller.signal, turn.signal]),
           beforeStep: async () => {

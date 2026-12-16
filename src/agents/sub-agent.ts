@@ -37,6 +37,7 @@ export async function runSubAgent(info: SubAgentInfo): Promise<void> {
       const { finalText, hitLimit } = await runSteps({
         context: { agentId: info.id },
         messages,
+        systemPrompt: SYSTEM_PROMPT,
         tools: subAgentTools(),
         signal,
         model: info.model,

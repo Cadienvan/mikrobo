@@ -125,3 +125,36 @@ export function renderRules(files: RuleFile[], maxChars = MAX_TOTAL_CHARS): stri
   }
   return blocks.length ? [CONFLICT_NOTE, ...blocks].join("\n\n") : "";
 }
+
+export const LAYER_NOTE =
+  "Il risultato di un tool su file può iniziare con un blocco [regole: …]: sono le regole di quella cartella, e valgono come quelle sopra.";
+
+// Le regole di installazione e progetto fanno parte del prompt di sistema, rinnovato a ogni passo del loop.
+export function composeSystemPrompt(base: string, files: RuleFile[]): string {
+  const rules = renderRules(files);
+  return [base, LAYER_NOTE, ...(rules ? [`# Regole dell'utente\n${rules}`] : [])].join("\n\n");
+}
+
+export type ApplyRules = {
+  workspace: string;
+  installRoot: string;
+  seen: Set<string>; // regole già mostrate a questo agente: ogni agente ha la sua cronologia, quindi il suo insieme
+  target: string;
+  text: string;
+};
+
+// Anteponi al risultato di un tool le regole delle sottocartelle che questo agente non ha ancora visto.
+// Mai un errore: se le regole non si leggono, il risultato resta com'è. Un file già mostrato non si ripropone se cambia.
+export function applyRules({ workspace, installRoot, seen, target, text }: ApplyRules): string {
+  try {
+    const fresh = ancestorRules(workspace, target).filter((f) => !seen.has(f.path));
+    if (!fresh.length) return text;
+    // Se l'installazione sta dentro il workspace il suo file è già nel prompt: non va ripetuto.
+    const inPrompt = new Set(baseRules(installRoot, workspace).map((f) => f.path));
+    const shown = fresh.filter((f) => !inPrompt.has(f.path));
+    for (const f of fresh) seen.add(f.path);
+    return shown.length ? `${renderRules(shown)}\n\n${text}` : text;
+  } catch {
+    return text;
+  }
+}

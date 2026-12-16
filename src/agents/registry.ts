@@ -20,6 +20,7 @@ export type SubAgentInfo = {
   startedAt: string;
   controller: AbortController;
   unread: number; // messaggi per main scritti ma non ancora letti
+  rulesSeen: Set<string>; // regole di sottocartella già mostrate a questo agente: resta con il contesto
   messages: Message[]; // resta dopo la chiusura: una riapertura riparte da qui
   readFromSub: () => Promise<AgentMessage[]>;
   readFromMain: () => Promise<AgentMessage[]>;
@@ -37,6 +38,7 @@ export function registerSubAgent({ prompt, model, effort, tier }: Pick<SubAgentI
     startedAt: new Date().toISOString(),
     controller: new AbortController(),
     unread: 0,
+    rulesSeen: new Set(),
     messages: [],
     readFromSub: createReader(id, "to-main"),
     readFromMain: createReader(id, "to-sub"),

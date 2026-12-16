@@ -62,6 +62,7 @@ export class Conversation {
   controller = new AbortController();
   closed = false;
   alwaysAllowed = new Set<string>(); // azioni approvate con "sempre", per questa sessione
+  rulesSeen = new Set<string>(); // regole di sottocartella già mostrate a main in questa sessione
   turn: AbortController | null = null; // turno dell'agente principale in corso, se c'è
   partials = new Map<string, string>(); // risposte in streaming non ancora complete, per agente
   model = DEFAULT_MODEL;
