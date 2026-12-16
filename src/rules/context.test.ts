@@ -39,6 +39,10 @@ test("withRules: main le vede una volta, un sub-agent le vede a sua volta, poi n
   });
 });
 
+test("withRules: fuori da una conversazione restituisce il testo senza fallire", () => {
+  assert.equal(withRules(MAIN_AGENT_ID, target, "T"), "T");
+});
+
 test("withRules: un agente sconosciuto non riceve nulla e non rompe nulla", () => {
   runIn(new Conversation("s2"), () => assert.equal(withRules("agent-inesistente", target, "T"), "T"));
 });
