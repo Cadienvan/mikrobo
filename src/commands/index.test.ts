@@ -1,8 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { createStore, setAnalytics } from "../analytics/store.js";
 import { Conversation } from "../conversation.js";
 import { runCommand, runEphemeral } from "./index.js";
 
+// /analytics reads and writes a database: never the real data/ folder.
+setAnalytics(createStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-index-")), "analytics.db")));
+
+const EPHEMERAL = ["schedule", "analytics"];
 const ctx = () => ({ conversation: new Conversation("s") });
 
 // edit with an invalid cadence fails before touching the schedules file and echoes the text it received.
@@ -33,11 +41,15 @@ test("an error in an ephemeral command is reported as failed", async () => {
 test("the other commands are not ephemeral", async () => {
   const help = await runCommand("/help", ctx());
   const names = [...help!.matchAll(/^- `\/(\S+)/gm)].map((m) => m[1]);
-  assert.ok(names.includes("schedule"));
+  for (const name of EPHEMERAL) assert.ok(names.includes(name), name);
   assert.ok(names.length > 3);
-  for (const name of names.filter((n) => n !== "schedule")) {
+  for (const name of names.filter((n) => !EPHEMERAL.includes(n))) {
     assert.equal(await runEphemeral(`/${name}`, ctx()), null, name);
   }
+});
+
+test("analytics is ephemeral: it runs outside the conversation", async () => {
+  assert.deepEqual(await runEphemeral("/analytics", ctx()), { notice: "No data.", failed: false });
 });
 
 test("an unknown command or plain text is not ephemeral", async () => {

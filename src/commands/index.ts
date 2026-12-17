@@ -1,6 +1,7 @@
 import { Command, CommandContext } from "./models.js";
 import { model, effort } from "./model.js";
 import { agents } from "./agents.js";
+import { analyticsCommand } from "./analytics.js";
 import { tabs } from "./tabs.js";
 import { context } from "./context.js";
 import { mcpCommand } from "./mcp.js";
@@ -26,6 +27,7 @@ register(network);
 register(skills);
 register(mcpCommand);
 register(rulesCommand);
+register(analyticsCommand);
 register({
   name: "help",
   description: "List the commands",

@@ -16,6 +16,8 @@ import { runEphemeral } from "../commands/index.js";
 import { applyEffort } from "../commands/model.js";
 import { TIERS, Tier, loadConfig, setTierConfig } from "../config.js";
 import { isNetworkOn, setNetwork } from "../network.js";
+import { toRange } from "../analytics/range.js";
+import { analytics } from "../analytics/store.js";
 import { schedules } from "../schedules/store.js";
 import { WORKSPACE } from "../tools/files/paths.js";
 import { pushWebInput } from "./inbox.js";
@@ -294,6 +296,16 @@ export async function startUi(): Promise<string> {
         }
         if (req.method === "GET" && url.pathname === "/api/schedules/runs") {
           return json(200, { runs: schedules.history(url.searchParams.get("id") ?? "").runs });
+        }
+        if (req.method === "GET" && url.pathname === "/api/analytics") {
+          const range = toRange(url.searchParams.get("from") || undefined, url.searchParams.get("to") || undefined);
+          return json(200, { enabled: analytics().isEnabled(), ...analytics().report(range) });
+        }
+        if (req.method === "POST" && url.pathname === "/api/analytics") {
+          const { on } = await readJson(req);
+          if (typeof on !== "boolean") return json(400, { error: "invalid value" });
+          analytics().setEnabled(on);
+          return json(200, { enabled: on });
         }
         if (req.method === "POST" && url.pathname === "/api/tabs/close") {
           const { id } = await readJson(req);

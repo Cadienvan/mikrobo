@@ -24,6 +24,8 @@ globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
 const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-steps-")));
 fs.writeFileSync(path.join(ws, "MIKROBO.md"), "RULE-ONE");
 process.chdir(ws);
+const { createStore, setAnalytics } = await import("../analytics/store.js");
+setAnalytics(createStore(path.join(ws, "analytics.db")));
 const { runSteps } = await import("../agents/run-steps.js");
 
 const run = (messages: Message[], systemPrompt?: string) =>

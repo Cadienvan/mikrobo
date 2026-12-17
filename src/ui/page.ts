@@ -197,6 +197,14 @@ export const PAGE = /* html */ String.raw`<!doctype html>
   .sess { display: flex; gap: 10px; width: 100%; text-align: left; margin-bottom: 6px; padding: 8px 10px; }
   .sess .when { color: var(--mut); white-space: nowrap; }
   .sess.current { border-color: var(--accent); }
+  #an-range { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 10px; }
+  #an-range input[type=date] { font: 12.5px var(--mono); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px; }
+  #an-range .spacer { margin-left: auto; }
+  .an-totals { color: var(--mut); font-size: 12.5px; margin: 4px 0 10px; overflow-wrap: anywhere; }
+  .an-folder { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 8px 12px; margin-bottom: 8px; }
+  .an-folder > summary { cursor: pointer; overflow-wrap: anywhere; }
+  .an-folder .meta, .an-sess .meta { color: var(--mut); font-size: 12px; }
+  .an-sess { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 0 0; }
   .sched { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 10px 12px; margin-bottom: 8px; }
   .sched .line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
   .sched .status { font-size: 12px; font-weight: 600; color: var(--mut); }
@@ -209,7 +217,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
   .sched .actions { margin-top: 8px; }
   .run { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
   .run .md { margin: 8px 0; max-height: 40vh; overflow-y: auto; overflow-wrap: anywhere; }
-  #sched-error { color: var(--bad); }
+  #sched-error, #an-error { color: var(--bad); }
   table.cfg { width: 100%; border-collapse: collapse; }
   table.cfg td, table.cfg th { padding: 6px 4px; text-align: left; font-size: 13px; }
   table.cfg th { color: var(--mut); font-weight: 600; font-size: 12px; }
@@ -238,6 +246,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
   <button id="net" class="pill off" title="Internet access for bash and run_code (click to toggle). Does not affect web_fetch, which asks for approval per domain, nor cloud models"></button>
   <button id="btn-models" title="Model and effort for this tab and for the three tiers">Models</button>
   <button id="btn-schedules" title="Scheduled prompts: status, cadence and runs">Schedules</button>
+  <button id="btn-analytics" title="Token and tool usage per folder and session">Analytics</button>
   <button id="btn-history" title="Previous sessions">History</button>
 </div>
 <nav id="tabbar"><div id="tabs"></div><button id="newtab" title="New parallel conversation">+</button></nav>
@@ -267,6 +276,20 @@ export const PAGE = /* html */ String.raw`<!doctype html>
   <p id="sched-error" role="alert" hidden></p>
   <div id="schedules"></div>
   <div class="dlg-foot"><span>From chat: /schedule (details with /help)</span><button class="close">Close</button></div>
+</dialog>
+
+<dialog id="dlg-analytics">
+  <h3>Analytics</h3>
+  <p id="an-error" role="alert" hidden></p>
+  <form id="an-range" class="line">
+    <label>From <input type="date" id="an-from"></label>
+    <label>To <input type="date" id="an-to"></label>
+    <button>Apply</button>
+    <button type="button" id="an-clear">Clear</button>
+    <label class="spacer"><input type="checkbox" id="an-on"> Collect</label>
+  </form>
+  <div id="analytics"></div>
+  <div class="dlg-foot"><span>From chat: /analytics. Input is summed over calls: every call resends the history. Cached tokens are not reported by Ollama.</span><button class="close">Close</button></div>
 </dialog>
 
 <dialog id="dlg-models">
@@ -979,6 +1002,62 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     const res = await callSchedules("/api/schedules");
     if (res) renderSchedules(res.schedules);
     dlgSchedules.showModal();
+  });
+
+  const dlgAnalytics = document.getElementById("dlg-analytics");
+  const anFrom = document.getElementById("an-from");
+  const anTo = document.getElementById("an-to");
+  const anOn = document.getElementById("an-on");
+  const anError = document.getElementById("an-error");
+  const tokens = (n) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+  const usageLine = (t) => t.calls + " calls · in " + tokens(t.input) + " · out " + tokens(t.output) + " · " + t.toolCalls + " tool calls";
+
+  function renderAnalytics(r) {
+    anOn.checked = r.enabled;
+    if (!r.folders.length) return document.getElementById("analytics").replaceChildren(el("p", "empty", "No data for this period."));
+    const top = r.tools.slice(0, 10).map((t) => t.tool + " " + t.count + (t.errors ? " (" + t.errors + " failed)" : ""));
+    const folders = r.folders.map((f) => {
+      const box = el("details", "an-folder");
+      box.append(el("summary", "", f.workspace), el("div", "meta", f.sessions.length + " sessions · " + usageLine(f)));
+      for (const s of f.sessions) {
+        const row = el("div", "an-sess");
+        row.append(el("code", "", s.session), el("span", "meta", when(s.lastAt) + " · " + usageLine(s) + (s.models.length ? " · " + s.models.join(", ") : "")));
+        row.append(action("Open session", async () => {
+          const res = await api("/api/tabs/new", { session: s.session }).catch(() => ({ error: "server unreachable" }));
+          if (res.error) return anFail(res.error);
+          dlgAnalytics.close();
+          switchTab(res.tab);
+        }));
+        box.append(row);
+      }
+      return box;
+    });
+    document.getElementById("analytics").replaceChildren(
+      el("div", "an-totals", usageLine(r.totals) + (top.length ? " · Top tools: " + top.join(" · ") : "")), ...folders);
+  }
+  function anFail(message) {
+    anError.textContent = message || "";
+    anError.hidden = !message;
+  }
+  async function loadAnalytics() {
+    const query = new URLSearchParams();
+    if (anFrom.value) query.set("from", anFrom.value);
+    if (anTo.value) query.set("to", anTo.value);
+    const res = await api("/api/analytics?" + query).catch(() => ({ error: "server unreachable" }));
+    anFail(res.error);
+    if (!res.error) renderAnalytics(res);
+  }
+  document.getElementById("an-range").addEventListener("submit", (ev) => { ev.preventDefault(); loadAnalytics(); });
+  document.getElementById("an-clear").addEventListener("click", () => { anFrom.value = ""; anTo.value = ""; loadAnalytics(); });
+  anOn.addEventListener("change", async () => {
+    const res = await api("/api/analytics", { on: anOn.checked }).catch(() => ({ error: "server unreachable" }));
+    anFail(res.error);
+    loadAnalytics();
+  });
+  document.getElementById("btn-analytics").addEventListener("click", async () => {
+    document.getElementById("analytics").replaceChildren();
+    await loadAnalytics();
+    dlgAnalytics.showModal();
   });
 
   const dlgModels = document.getElementById("dlg-models");

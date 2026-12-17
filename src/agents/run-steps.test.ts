@@ -1,11 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import { syncBuiltinESMExports } from "node:module";
 import type { Message } from "ollama";
 import { Conversation, runIn } from "../conversation.js";
 import type { AgentTool } from "../tools/models.js";
+import { createStore, setAnalytics } from "../analytics/store.js";
 import { runSteps } from "./run-steps.js";
+
+// Metrics go to a temporary database, never to the real data/ folder.
+const analyticsDir = fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-steps-analytics-"));
+const freshStore = () => {
+  const store = createStore(path.join(analyticsDir, `${Math.random().toString(36).slice(2)}.db`));
+  setAnalytics(store);
+  return store;
+};
+freshStore();
 
 // emit writes to the real session file: in this process the append becomes a no-op.
 fs.appendFileSync = () => {};
@@ -20,7 +32,7 @@ globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
     sent.length === 1
       ? { role: "assistant", content: "", tool_calls: [{ function: { name: "first", arguments: { x: 1 } } }] }
       : { role: "assistant", content: "done" };
-  return new Response(JSON.stringify({ model: "m", message, done: true }) + "\n", { status: 200 });
+  return new Response(JSON.stringify({ model: "m", message, done: true, prompt_eval_count: 100, eval_count: 5 }) + "\n", { status: 200 });
 }) as typeof fetch;
 
 const tool = (name: string, exec: AgentTool["exec"]): AgentTool => ({
@@ -67,4 +79,40 @@ test("a fixed list works as before", async () => {
   assert.deepEqual(names(sent[0]), ["first"]);
   assert.deepEqual(names(sent[1]), ["first"]);
   assert.equal(messages.find((m) => m.role === "tool")?.content, "fixed");
+});
+
+test("every model call and tool call is recorded with session, folder, model and outcome", async () => {
+  sent.length = 0;
+  const store = freshStore();
+  const messages: Message[] = [{ role: "user", content: "go" }];
+  await run(messages, { first: tool("first", async () => "ok") });
+  const [folder] = store.report().folders;
+  assert.equal(folder.workspace, process.cwd());
+  assert.deepEqual(folder.sessions.map((s) => ({ session: s.session, calls: s.calls, input: s.input, output: s.output, toolCalls: s.toolCalls })), [
+    { session: "s-dyn", calls: 2, input: 200, output: 10, toolCalls: 1 },
+  ]);
+  assert.deepEqual(store.report().tools, [{ tool: "first", count: 1, errors: 0 }]);
+});
+
+test("a failing or unknown tool is recorded as failed", async () => {
+  sent.length = 0;
+  const store = freshStore();
+  await run([{ role: "user", content: "go" }], () => ({ other: tool("other", async () => "x") }));
+  assert.deepEqual(store.report().tools, [{ tool: "first", count: 1, errors: 1 }]);
+});
+
+test("with collection off nothing is recorded and the turn still works", async () => {
+  sent.length = 0;
+  const store = freshStore();
+  store.setEnabled(false);
+  const { finalText } = await run([{ role: "user", content: "go" }], { first: tool("first", async () => "ok") });
+  assert.equal(finalText, "done");
+  assert.deepEqual(store.report().totals, { calls: 0, input: 0, output: 0, toolCalls: 0 });
+});
+
+test("a broken store never breaks the turn", async () => {
+  sent.length = 0;
+  setAnalytics({ ...freshStore(), isEnabled: () => { throw new Error("database is locked"); } });
+  const { finalText } = await run([{ role: "user", content: "go" }], { first: tool("first", async () => "ok") });
+  assert.equal(finalText, "done");
 });

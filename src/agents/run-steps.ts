@@ -9,6 +9,8 @@ import { MAIN_AGENT_ID, NUM_CTX } from "./constants.js";
 import { systemPromptFor } from "../rules/context.js";
 import { setLastUsage } from "./usage.js";
 import { getEffort, getModel } from "./model.js";
+import { safely } from "../analytics/store.js";
+import { WORKSPACE } from "#tools/files/paths.js";
 
 const MAX_STEPS = 25; // Guard against infinite loops (small models sometimes get stuck)
 const INTERRUPTED = "INTERRUPTED by the user";
@@ -117,6 +119,9 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
     }
 
     emitUsage(agentId, inputTokens, outputTokens);
+    safely((a) =>
+      a.recordCall({ session: conversation.sessionId, workspace: WORKSPACE, agent: agentId, model, input: inputTokens, output: outputTokens }),
+    );
     if (isMain) setLastUsage(inputTokens, outputTokens);
 
     // Always add the assistant's reply to the history
@@ -139,11 +144,15 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
       const callId = randomBytes(4).toString("hex");
       emit(agentId, "tool", name, undefined, undefined, { call: callId, args });
 
+      const recordTool = (ok: boolean) =>
+        safely((a) => a.recordTool({ session: conversation.sessionId, workspace: WORKSPACE, agent: agentId, tool: name, ok }));
       try {
         const result = await runTool(tools, name, args, context);
+        recordTool(true);
         emit(agentId, "tool_result", result, undefined, undefined, { call: callId });
         messages.push({ role: "tool", content: result });
       } catch (err: any) {
+        recordTool(false);
         // Return the error as the tool result so the model can correct itself
         const content = signal.aborted ? INTERRUPTED : `ERROR running ${name}: ${err.stderr || err.message}`;
         emit(agentId, "tool_result", content, undefined, undefined, { call: callId, error: true });

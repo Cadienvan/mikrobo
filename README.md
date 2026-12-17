@@ -14,7 +14,7 @@ MIKROBO is a study project, not a product. I wrote it to understand the effort a
 
 ## Requirements
 
-- Node.js 22 or newer
+- Node.js 26 or newer
 - Ollama running on its default port (`11434`) with at least one model pulled
 - macOS, for `bash` and `run_code`
 
@@ -43,7 +43,7 @@ To remove the global link: `npm run uninstall:mikrobo`.
 | Default model | `OLLAMA_MODEL` environment variable, or change it from the page / `/model` |
 | UI port | `UI_PORT` (default `4242`) |
 | Model tiers and MCP servers | `mikrobo.config.json` in the install folder (see `mikrobo.config.example.json`) |
-| Sessions, schedules, logs | `data/` in the install folder |
+| Sessions, schedules, logs, analytics | `data/` in the install folder |
 
 Tiers (`high`, `medium`, `low`) map a kind of work to a model and a reasoning effort, so the main agent can hand a mechanical task to a cheap model and a hard one to a bigger model.
 
@@ -60,13 +60,14 @@ Tiers (`high`, `medium`, `low`) map a kind of work to a model and a reasoning ef
 - `skill_load`, `sleep`
 - Sub-agents: `agent_spawn`, `agent_send`, `agent_list`, `agent_reopen`, `agent_kill`, each with its own model and tier; `models_list` shows what Ollama can run
 
-**Commands** (type `/help` in the page): `/model`, `/effort`, `/agents`, `/tabs`, `/session`, `/schedule`, `/context`, `/network`, `/skills`, `/mcp`, `/rules`.
+**Commands** (type `/help` in the page): `/model`, `/effort`, `/agents`, `/tabs`, `/session`, `/schedule`, `/context`, `/network`, `/skills`, `/mcp`, `/rules`, `/analytics`.
 
 **Other pieces**
 
 - **Tabs**: parallel conversations, each with its own loop, approvals and sub-agents.
 - **Sessions**: every conversation is a JSONL log you can reopen.
 - **Schedules**: `/schedule` runs a prompt on a cron, an interval (`5m`, `3h`, `2mo`) or at a date, in a new tab, as long as MIKROBO is running in that folder.
+- **Analytics**: `/analytics` shows tokens (input, output) and tool calls per folder and session, with `--from` / `--to` day filters; `/analytics on|off` turns collection on (default) or off. Stored in `data/analytics.db` (SQLite): only names and counts, never prompts or results. Cached tokens are not reported by Ollama, so they are not shown. The page has an Analytics button with the same data.
 - **Rules**: `MIKROBO.md` files (falling back to `AGENTS.md`, then `CLAUDE.md`) at three levels: install folder, project, subfolder. Subfolder rules are shown the first time the agent touches that folder. The more specific rule wins.
 - **Skills**: folders with a `SKILL.md`, in `skills/` of the install folder or `.mikrobo/skills/` of the project. Listed in the system prompt, loaded on demand.
 - **MCP**: stdio servers from the config, started lazily, off until `/mcp enable <server>`, every call approved.
