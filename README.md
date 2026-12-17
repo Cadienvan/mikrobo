@@ -87,7 +87,7 @@ What it does **not** protect you from: a sandbox bug, a command you approve with
 
 ## How it was built
 
-I started it alone: a TypeScript base, the `ollama` client, a very simple loop and the first few tools. Once I had explored that part by hand, I brought in Claude Code and coordinated the rest of the work with it: plans, decisions, tests, reviews. With two small kids I would never have found the time to write a harness by myself in my free time.
+It started as a half-hour experiment with some colleagues, while we were asking ourselves what sits under tools like Claude Code: the `ollama` JavaScript client, a very simple loop and a tool that returned a date. I kept going from there by hand with the first few tools. Once I had explored that part, I brought in Claude Code and coordinated the rest of the work with it: plans, decisions, tests, reviews. With two small kids I would never have found the time to write a harness by myself in my free time.
 
 The traces of that way of working are in the repo:
 
