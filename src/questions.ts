@@ -5,7 +5,7 @@ import { stateChanged } from "./hub.js";
 
 export type QuestionContent = { text: string; recommended: string; reason?: string; options: string[] };
 
-// "auto": l'utente ha scelto di accettare le consigliate di quell'agente fino a fine turno.
+// "auto": the user chose to accept that agent's recommended answers until the end of the turn.
 export type Reply = { text: string; via: "user" | "recommended" | "auto" };
 
 export type Question = QuestionContent & { id: number; agentId: string; resolve: (reply: Reply) => void };
@@ -22,16 +22,16 @@ export const openQuestions = (conversation: Conversation) =>
     options,
   }));
 
-// Ciò che main sa di una risposta data a un sub-agent: può servire anche agli altri.
+// What main learns about an answer given to a sub-agent: it may be useful to the others too.
 export const answerNote = (agentId: string, question: string, answer: string): string =>
-  `[l'utente ha risposto a una domanda di ${agentId}] Domanda: ${question}\nRisposta: ${answer}`;
+  `[the user answered a question from ${agentId}] Question: ${question}\nAnswer: ${answer}`;
 
 function recordAnswer(conversation: Conversation, agentId: string, question: string, { text, via }: Reply): void {
   emit(agentId, "answer", text, undefined, "web", { question, via });
   if (agentId !== MAIN_AGENT_ID) conversation.notes.push({ role: "user", content: answerNote(agentId, question, text) });
 }
 
-// Si chiude da sola quando chi chiede viene fermato: non serve che ogni punto di arresto se ne occupi.
+// Closes itself when the asker is stopped: no stopping point needs to take care of it.
 export function askQuestion(agentId: string, content: QuestionContent, signal: AbortSignal): Promise<Reply> {
   const conversation = current();
   return new Promise((resolve, reject) => {
@@ -66,7 +66,7 @@ export function askQuestion(agentId: string, content: QuestionContent, signal: A
   });
 }
 
-// Senza testo si accetta la consigliata; con restOfTurn anche per le prossime domande dello stesso agente in questo turno.
+// Without text the recommended answer is accepted; with restOfTurn also for the same agent's next questions in this turn.
 export function answerQuestion(id: number, text?: string, restOfTurn = false): boolean {
   const conversation = current();
   const question = conversation.questions.find((q) => q.id === id);

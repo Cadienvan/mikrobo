@@ -7,19 +7,19 @@ import { Conversation, runIn } from "../conversation.js";
 import type { AgentTool } from "../tools/models.js";
 import { runSteps } from "./run-steps.js";
 
-// emit scrive nel file di sessione vero: in questo processo l'append diventa un no-op.
+// emit writes to the real session file: in this process the append becomes a no-op.
 fs.appendFileSync = () => {};
 syncBuiltinESMExports();
 
-// Ollama finto: alla prima richiesta chiede il tool "primo", poi risponde con il testo finale. Copia ciò che il client invia.
+// Fake Ollama: on the first request it asks for the tool "first", then replies with the final text. It copies what the client sends.
 type Sent = { tools?: { function: { name: string } }[] };
 const sent: Sent[] = [];
 globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
   sent.push(JSON.parse(String(init?.body)));
   const message =
     sent.length === 1
-      ? { role: "assistant", content: "", tool_calls: [{ function: { name: "primo", arguments: { x: 1 } } }] }
-      : { role: "assistant", content: "fatto" };
+      ? { role: "assistant", content: "", tool_calls: [{ function: { name: "first", arguments: { x: 1 } } }] }
+      : { role: "assistant", content: "done" };
   return new Response(JSON.stringify({ model: "m", message, done: true }) + "\n", { status: 200 });
 }) as typeof fetch;
 
@@ -34,37 +34,37 @@ const run = (messages: Message[], tools: Parameters<typeof runSteps>[0]["tools"]
     runSteps({ context: { agentId: "main" }, messages, tools, signal: new AbortController().signal }),
   );
 
-test("un elenco di tool dato come funzione si rivaluta a ogni passo, e il tool eseguito viene da quel passo", async () => {
+test("a tool list given as a function is re-evaluated at every step, and the executed tool comes from that step", async () => {
   sent.length = 0;
   const executed: string[] = [];
   let evaluations = 0;
-  const messages: Message[] = [{ role: "user", content: "vai" }];
+  const messages: Message[] = [{ role: "user", content: "go" }];
   const { finalText } = await run(messages, (): Record<string, AgentTool> => {
     evaluations++;
     return evaluations === 1
-      ? { primo: tool("primo", async (args) => (executed.push(`primo:${JSON.stringify(args)}`), "ok-primo")) }
-      : { secondo: tool("secondo", async () => "ok-secondo") };
+      ? { first: tool("first", async (args) => (executed.push(`first:${JSON.stringify(args)}`), "ok-first")) }
+      : { second: tool("second", async () => "ok-second") };
   });
-  assert.equal(finalText, "fatto");
-  assert.equal(evaluations, 2, "una volta per passo");
-  assert.deepEqual(names(sent[0]), ["primo"]);
-  assert.deepEqual(names(sent[1]), ["secondo"], "il secondo passo vede l'elenco nuovo");
-  assert.deepEqual(executed, ['primo:{"x":1}']);
-  assert.equal(messages.find((m) => m.role === "tool")?.content, "ok-primo");
+  assert.equal(finalText, "done");
+  assert.equal(evaluations, 2, "once per step");
+  assert.deepEqual(names(sent[0]), ["first"]);
+  assert.deepEqual(names(sent[1]), ["second"], "the second step sees the new list");
+  assert.deepEqual(executed, ['first:{"x":1}']);
+  assert.equal(messages.find((m) => m.role === "tool")?.content, "ok-first");
 });
 
-test("un tool che non è nell'elenco di quel passo è sconosciuto", async () => {
+test("a tool that is not in that step's list is unknown", async () => {
   sent.length = 0;
-  const messages: Message[] = [{ role: "user", content: "vai" }];
-  await run(messages, () => ({ altro: tool("altro", async () => "x") }));
-  assert.match(messages.find((m) => m.role === "tool")!.content, /ERRORE nell'esecuzione di primo: Tool sconosciuto: primo/);
+  const messages: Message[] = [{ role: "user", content: "go" }];
+  await run(messages, () => ({ other: tool("other", async () => "x") }));
+  assert.match(messages.find((m) => m.role === "tool")!.content, /ERROR running first: Unknown tool: first/);
 });
 
-test("un elenco fisso funziona come prima", async () => {
+test("a fixed list works as before", async () => {
   sent.length = 0;
-  const messages: Message[] = [{ role: "user", content: "vai" }];
-  await run(messages, { primo: tool("primo", async () => "fisso") });
-  assert.deepEqual(names(sent[0]), ["primo"]);
-  assert.deepEqual(names(sent[1]), ["primo"]);
-  assert.equal(messages.find((m) => m.role === "tool")?.content, "fisso");
+  const messages: Message[] = [{ role: "user", content: "go" }];
+  await run(messages, { first: tool("first", async () => "fixed") });
+  assert.deepEqual(names(sent[0]), ["first"]);
+  assert.deepEqual(names(sent[1]), ["first"]);
+  assert.equal(messages.find((m) => m.role === "tool")?.content, "fixed");
 });

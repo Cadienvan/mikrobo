@@ -14,12 +14,12 @@ async function waitForReply(info: SubAgentInfo, signal: AbortSignal): Promise<st
     signal.throwIfAborted();
     if (replies.length) {
       setStatus(info, "running");
-      return `Risposta di main: ${replies.map((r) => r.content).join("\n")}`;
+      return `Reply from main: ${replies.map((r) => r.content).join("\n")}`;
     }
     await setTimeout(POLL_INTERVAL_MS, undefined, { signal });
   }
   setStatus(info, "running");
-  return "Main non ha risposto: decidi tu, prosegui e indica nella consegna cosa hai scelto.";
+  return "Main did not reply: decide yourself, go on and state in your delivery what you chose.";
 }
 
 export default defineTool({
@@ -38,22 +38,22 @@ export default defineTool({
   exec: async ({ to, content, wait_reply }, { agentId, signal }) => {
     if (agentId === MAIN_AGENT_ID) {
       const target = getSubAgent(to);
-      if (!target) throw new Error(`L'agente "${to}" non esiste`);
+      if (!target) throw new Error(`Agent "${to}" does not exist`);
       if (!isActive(target)) {
         throw new Error(
-          `L'agente "${to}" ha chiuso il suo lavoro (${target.status}) e non legge più messaggi. ` +
-            "Non serve confermare né salutare; solo per un nuovo lavoro usa agent_reopen."
+          `Agent "${to}" has closed its work (${target.status}) and reads no more messages. ` +
+            "No need to confirm or say goodbye; use agent_reopen only for new work."
         );
       }
       await sendMessage(to, "to-sub", MAIN_AGENT_ID, to, content);
-      return `Messaggio inviato a ${to}`;
+      return `Message sent to ${to}`;
     }
 
-    if (to !== MAIN_AGENT_ID) throw new Error(`Un sub-agent può scrivere solo a "${MAIN_AGENT_ID}"`);
+    if (to !== MAIN_AGENT_ID) throw new Error(`A sub-agent can only write to "${MAIN_AGENT_ID}"`);
     const self = getSubAgent(agentId);
     if (!wait_reply || !self) {
       await sendMessage(agentId, "to-main", agentId, MAIN_AGENT_ID, content);
-      return `Messaggio inviato a ${to}`;
+      return `Message sent to ${to}`;
     }
     await sendMessage(agentId, "to-main", agentId, MAIN_AGENT_ID, content, "question");
     return await waitForReply(self, signal);

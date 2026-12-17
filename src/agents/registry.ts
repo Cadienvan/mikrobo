@@ -19,9 +19,9 @@ export type SubAgentInfo = {
   status: AgentStatus;
   startedAt: string;
   controller: AbortController;
-  unread: number; // messaggi per main scritti ma non ancora letti
-  rulesSeen: Set<string>; // regole di sottocartella già mostrate a questo agente: resta con il contesto
-  messages: Message[]; // resta dopo la chiusura: una riapertura riparte da qui
+  unread: number; // messages for main written but not yet read
+  rulesSeen: Set<string>; // subfolder rules already shown to this agent: lives as long as the context
+  messages: Message[]; // kept after closing: a reopen resumes from here
   readFromSub: () => Promise<AgentMessage[]>;
   readFromMain: () => Promise<AgentMessage[]>;
 };
@@ -59,7 +59,7 @@ export function isActive(info: SubAgentInfo): boolean {
   return info.status === "running" || info.status === "idle";
 }
 
-// Ferma un sub-agent attivo. Restituisce false se non esiste o aveva già terminato.
+// Stops an active sub-agent. Returns false if it does not exist or had already ended.
 export function killSubAgent(id: string): boolean {
   const target = current().agents.get(id);
   if (!target || !isActive(target)) return false;

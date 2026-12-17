@@ -8,21 +8,21 @@ import type { Message } from "ollama";
 import { registerSubAgent } from "../agents/registry.js";
 import { Conversation, runIn } from "../conversation.js";
 
-// emit scrive nel file di sessione vero: in questo processo (un test = un processo) l'append diventa un no-op.
+// emit writes to the real session file: in this process (one test = one process) the append becomes a no-op.
 fs.appendFileSync = () => {};
 syncBuiltinESMExports();
 
-// Risposta finta di Ollama: una riga NDJSON con la risposta finale, e copia di ciò che il client ha inviato.
+// Fake Ollama response: one NDJSON line with the final answer, plus a copy of what the client sent.
 const sent: { messages: Message[] }[] = [];
 globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
   sent.push(JSON.parse(String(init?.body)));
-  const line = JSON.stringify({ model: "m", message: { role: "assistant", content: "fatto" }, done: true });
+  const line = JSON.stringify({ model: "m", message: { role: "assistant", content: "done" }, done: true });
   return new Response(line + "\n", { status: 200 });
 }) as typeof fetch;
 
-// Il workspace si fissa all'import di paths.ts: si cambia cartella prima di caricare il resto.
+// The workspace is fixed when paths.ts is imported: change directory before loading the rest.
 const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-steps-")));
-fs.writeFileSync(path.join(ws, "MIKROBO.md"), "REGOLA-UNO");
+fs.writeFileSync(path.join(ws, "MIKROBO.md"), "RULE-ONE");
 process.chdir(ws);
 const { runSteps } = await import("../agents/run-steps.js");
 
@@ -31,41 +31,41 @@ const run = (messages: Message[], systemPrompt?: string) =>
     runSteps({ context: { agentId: "main" }, messages, tools: {}, signal: new AbortController().signal, systemPrompt }),
   );
 
-test("runSteps: il prompt inviato al modello contiene il prompt di base e le regole", async () => {
+test("runSteps: the prompt sent to the model contains the base prompt and the rules", async () => {
   sent.length = 0;
-  const messages: Message[] = [{ role: "system", content: "BASE" }, { role: "user", content: "ciao" }];
+  const messages: Message[] = [{ role: "system", content: "BASE" }, { role: "user", content: "hello" }];
   const { finalText } = await run(messages, "BASE");
-  assert.equal(finalText, "fatto");
+  assert.equal(finalText, "done");
   const system = sent[0].messages.filter((m) => m.role === "system");
-  assert.equal(system.length, 1, "un solo messaggio di sistema");
-  assert.ok(system[0].content.startsWith("BASE") && system[0].content.includes("REGOLA-UNO"));
-  assert.equal(messages[0].content, system[0].content, "aggiornato sul posto");
+  assert.equal(system.length, 1, "a single system message");
+  assert.ok(system[0].content.startsWith("BASE") && system[0].content.includes("RULE-ONE"));
+  assert.equal(messages[0].content, system[0].content, "updated in place");
 });
 
-test("runSteps: una modifica al file di regole vale dal passo successivo, senza riavvio", async () => {
+test("runSteps: a change to the rule file applies from the next step, without restart", async () => {
   sent.length = 0;
-  fs.writeFileSync(path.join(ws, "MIKROBO.md"), "REGOLA-DUE");
-  const messages: Message[] = [{ role: "system", content: "BASE" }, { role: "user", content: "ciao" }];
+  fs.writeFileSync(path.join(ws, "MIKROBO.md"), "RULE-TWO");
+  const messages: Message[] = [{ role: "system", content: "BASE" }, { role: "user", content: "hello" }];
   await run(messages, "BASE");
-  assert.ok(sent[0].messages[0].content.includes("REGOLA-DUE") && !sent[0].messages[0].content.includes("REGOLA-UNO"));
+  assert.ok(sent[0].messages[0].content.includes("RULE-TWO") && !sent[0].messages[0].content.includes("RULE-ONE"));
 });
 
-test("runSteps: senza systemPrompt il primo messaggio non si tocca", async () => {
+test("runSteps: without systemPrompt the first message is left alone", async () => {
   sent.length = 0;
-  const messages: Message[] = [{ role: "system", content: "SOLO-BASE" }, { role: "user", content: "ciao" }];
+  const messages: Message[] = [{ role: "system", content: "BASE-ONLY" }, { role: "user", content: "hello" }];
   await run(messages);
-  assert.equal(sent[0].messages[0].content, "SOLO-BASE");
+  assert.equal(sent[0].messages[0].content, "BASE-ONLY");
 });
 
-test("runSteps: se il primo messaggio non è di sistema non lo sovrascrive", async () => {
+test("runSteps: if the first message is not a system one it is not overwritten", async () => {
   sent.length = 0;
-  const messages: Message[] = [{ role: "user", content: "ciao" }];
+  const messages: Message[] = [{ role: "user", content: "hello" }];
   await run(messages, "BASE");
-  assert.equal(sent[0].messages[0].content, "ciao");
+  assert.equal(sent[0].messages[0].content, "hello");
   assert.equal(sent[0].messages.filter((m) => m.role === "system").length, 0);
 });
 
-test("registerSubAgent: ogni sub-agent parte con il suo insieme di regole già viste, vuoto", () => {
+test("registerSubAgent: each sub-agent starts with its own empty set of seen rules", () => {
   runIn(new Conversation("s-reg"), () => {
     const a = registerSubAgent({ prompt: "p", model: "m" });
     const b = registerSubAgent({ prompt: "p", model: "m" });

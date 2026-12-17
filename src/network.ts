@@ -1,6 +1,6 @@
 import { stateChanged } from "./hub.js";
 
-// Vale per il processo in corso: ogni avvio riparte con la rete negata.
+// Applies to the running process: every start begins with the network denied.
 let on = false;
 
 export const isNetworkOn = (): boolean => on;

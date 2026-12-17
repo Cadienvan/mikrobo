@@ -12,23 +12,23 @@ async function buildCommand(runner: string, target: string, args: string[]): Pro
   if (runner === "node") {
     const script = resolvePath(target);
     if (!isInside(await fs.realpath(WORKSPACE), await fs.realpath(script).catch(() => script))) {
-      throw new Error(`"${target}" è fuori dalla cartella di lavoro`);
+      throw new Error(`"${target}" is outside the workspace`);
     }
     if (!NODE_EXTENSIONS.includes(nodePath.extname(script))) {
-      throw new Error(`Con runner "node" il target deve essere un file ${NODE_EXTENSIONS.join(", ")}`);
+      throw new Error(`With runner "node" the target must be a ${NODE_EXTENSIONS.join(", ")} file`);
     }
     await fs.access(script).catch(() => {
-      throw new Error(`"${target}" non esiste`);
+      throw new Error(`"${target}" does not exist`);
     });
     return { file: process.execPath, argv: [script, ...args] };
   }
 
   if (runner === "npm") {
-    if (!NPM_SCRIPT_NAME.test(target)) throw new Error(`Nome di script npm non valido: "${target}"`);
+    if (!NPM_SCRIPT_NAME.test(target)) throw new Error(`Invalid npm script name: "${target}"`);
     return { file: "npm", argv: ["run", target, ...(args.length ? ["--", ...args] : [])] };
   }
 
-  throw new Error(`Runner non supportato: "${runner}" (solo "node" o "npm")`);
+  throw new Error(`Unsupported runner: "${runner}" (only "node" or "npm")`);
 }
 
 export default defineTool({

@@ -2,16 +2,16 @@ import { mcp } from "../mcp/default.js";
 import { disableServer, enableServer, refreshEnabled } from "../mcp/tools.js";
 import { Command } from "./models.js";
 
-const USAGE = "Usa `/mcp`, `/mcp enable <server>`, `/mcp disable <server>`, `/mcp tools <server>` oppure `/mcp reload`.";
+const USAGE = "Use `/mcp`, `/mcp enable <server>`, `/mcp disable <server>`, `/mcp tools <server>` or `/mcp reload`.";
 
-// Come per gli schedule: il nome esatto, o un prefisso che ne indichi uno solo.
+// As for schedules: the exact name, or a prefix matching only one.
 function findServer(prefix: string): string {
   const names = mcp.scan().servers.map((s) => s.name);
   if (names.includes(prefix)) return prefix;
   const matches = names.filter((n) => n.startsWith(prefix));
   if (matches.length === 1) return matches[0];
-  if (matches.length > 1) throw new Error(`Nome ambiguo: ${prefix} (${matches.join(", ")})`);
-  throw new Error(`Server MCP non configurato: ${prefix}`);
+  if (matches.length > 1) throw new Error(`Ambiguous name: ${prefix} (${matches.join(", ")})`);
+  throw new Error(`MCP server not configured: ${prefix}`);
 }
 
 const oneLine = (text: string, max = 100): string => {
@@ -21,15 +21,15 @@ const oneLine = (text: string, max = 100): string => {
 
 export const mcpCommand: Command = {
   name: "mcp",
-  description: "Gestisce i server MCP: elenco, attivazione per questa tab, ricarica della configurazione",
+  description: "Manage MCP servers: list, enable for this tab, reload the configuration",
   usage: "/mcp [enable|disable|tools|reload]",
   details: [
-    "`/mcp`: server configurati con origine, stato e se sono attivi in questa tab",
-    "`/mcp enable <server>`: avvia il server e porta i suoi tool nella tab; ogni chiamata chiede la tua approvazione (con \"sempre\" per tool, fino a fine sessione)",
-    "`/mcp disable <server>`: toglie i suoi tool da questa tab; il processo resta per le altre tab",
-    "`/mcp tools <server>`: elenca i tool del server, anche senza attivarlo (lo avvia)",
-    "`/mcp reload`: rilegge la configurazione, chiude i server cambiati o rimossi e aggiorna i tool di quelli attivi",
-    "i server si definiscono in `mcpServers` di mikrobo.config.json e in `.mikrobo/mcp.json` (il progetto vince per nome); un server parte solo con `enable` o `tools`",
+    "`/mcp`: configured servers with source, status and whether they are enabled in this tab",
+    "`/mcp enable <server>`: starts the server and brings its tools into the tab; every call asks for your approval (with \"always\" per tool, until the session ends)",
+    "`/mcp disable <server>`: removes its tools from this tab; the process stays up for the other tabs",
+    "`/mcp tools <server>`: lists the server's tools, even without enabling it (it starts it)",
+    "`/mcp reload`: rereads the configuration, closes changed or removed servers and refreshes the tools of the enabled ones",
+    "servers are defined in `mcpServers` of mikrobo.config.json and in `.mikrobo/mcp.json` (the project wins by name); a server starts only with `enable` or `tools`",
   ],
   async run(args, { conversation }) {
     const [action, target, ...extra] = args.trim().split(/\s+/).filter(Boolean);
@@ -37,17 +37,17 @@ export const mcpCommand: Command = {
     if (!action) {
       const { servers, problems } = mcp.scan();
       if (!servers.length && !problems.length) {
-        return "Nessun server MCP configurato. Aggiungi `mcpServers` a mikrobo.config.json oppure crea `.mikrobo/mcp.json`.";
+        return "No MCP servers configured. Add `mcpServers` to mikrobo.config.json or create `.mikrobo/mcp.json`.";
       }
       const rows = servers.map((s) => {
         const info = mcp.info(s.name);
-        const active = conversation.mcpEnabled.has(s.name) ? `attivo (${conversation.mcpEnabled.get(s.name)!.length} tool)` : "non attivo";
-        const state = info.status === "error" ? `errore: ${info.error}` : info.status;
+        const active = conversation.mcpEnabled.has(s.name) ? `enabled (${conversation.mcpEnabled.get(s.name)!.length} tools)` : "not enabled";
+        const state = info.status === "error" ? `error: ${info.error}` : info.status;
         return `- \`${s.name}\` · ${s.source} · ${state} · ${active}`;
       });
       return [
-        ...(rows.length ? ["Server MCP (lo stato è del processo, condiviso tra le tab; \"attivo\" vale per questa tab):", ...rows] : []),
-        ...(problems.length ? [...(rows.length ? [""] : []), "Problemi:", ...problems.map((p) => `- ${p}`)] : []),
+        ...(rows.length ? ["MCP servers (status belongs to the process, shared across tabs; \"enabled\" applies to this tab):", ...rows] : []),
+        ...(problems.length ? [...(rows.length ? [""] : []), "Problems:", ...problems.map((p) => `- ${p}`)] : []),
       ].join("\n");
     }
 
@@ -56,23 +56,23 @@ export const mcpCommand: Command = {
       await mcp.reload();
       const report = await refreshEnabled(conversation, mcp);
       const { problems } = mcp.scan();
-      return ["Configurazione MCP riletta.", ...report.map((r) => `- ${r}`), ...problems.map((p) => `- Problema: ${p}`)].join("\n");
+      return ["MCP configuration reloaded.", ...report.map((r) => `- ${r}`), ...problems.map((p) => `- Problem: ${p}`)].join("\n");
     }
 
     if ((action === "enable" || action === "disable" || action === "tools") && target && !extra.length) {
       const name = findServer(target);
       if (action === "enable") {
         const count = await enableServer(conversation, mcp, name);
-        return `Server \`${name}\` attivato in questa tab: ${count} tool. Ogni chiamata chiede la tua approvazione.`;
+        return `Server \`${name}\` enabled in this tab: ${count} tools. Every call asks for your approval.`;
       }
       if (action === "disable") {
-        return disableServer(conversation, name) ? `Server \`${name}\` disattivato in questa tab.` : `Il server \`${name}\` non era attivo in questa tab.`;
+        return disableServer(conversation, name) ? `Server \`${name}\` disabled in this tab.` : `Server \`${name}\` was not enabled in this tab.`;
       }
       const tools = await mcp.tools(name);
-      const active = conversation.mcpEnabled.has(name) ? "" : `\n\nNon è attivo in questa tab: \`/mcp enable ${name}\` per usarli.`;
+      const active = conversation.mcpEnabled.has(name) ? "" : `\n\nNot enabled in this tab: \`/mcp enable ${name}\` to use them.`;
       return tools.length
-        ? `Tool di \`${name}\`:\n${tools.map((t) => `- \`${t.name}\`${t.description ? ` — ${oneLine(t.description)}` : ""}`).join("\n")}${active}`
-        : `Il server \`${name}\` non espone tool.${active}`;
+        ? `Tools of \`${name}\`:\n${tools.map((t) => `- \`${t.name}\`${t.description ? ` — ${oneLine(t.description)}` : ""}`).join("\n")}${active}`
+        : `Server \`${name}\` exposes no tools.${active}`;
     }
 
     return USAGE;

@@ -16,10 +16,10 @@ function parseFlags(args: string): Parsed {
   return parsed;
 }
 
-// "default" toglie l'impostazione e lascia decidere al modello.
+// "default" clears the setting and lets the model decide.
 export function applyEffort(effort: string, tier?: string): string {
-  if (tier !== undefined && !TIERS.includes(tier as Tier)) return `Tier non valido: ${tier || "(mancante)"}. Usa ${TIERS.join(", ")}.`;
-  if (effort !== "default" && !isEffort(effort)) return `Effort non valido: ${effort || "(mancante)"}. Usa ${EFFORTS.join(", ")}, default.`;
+  if (tier !== undefined && !TIERS.includes(tier as Tier)) return `Invalid tier: ${tier || "(missing)"}. Use ${TIERS.join(", ")}.`;
+  if (effort !== "default" && !isEffort(effort)) return `Invalid effort: ${effort || "(missing)"}. Use ${EFFORTS.join(", ")}, default.`;
 
   const value = effort === "default" ? undefined : (effort as Effort);
   if (tier) {
@@ -27,30 +27,30 @@ export function applyEffort(effort: string, tier?: string): string {
     return `Tier ${tier}: effort ${value ?? "default"}`;
   }
   setEffort(value);
-  return `Effort attivo: ${value ?? "default"}`;
+  return `Active effort: ${value ?? "default"}`;
 }
 
 export function describeConfig(catalog: CatalogModel[]): string {
   const tiers = loadConfig().models;
   const list = catalog
     .map(({ name: n, issue }) => {
-      const labels = [issue ? `non utilizzabile: ${issue}` : "", n === getModel() ? "in uso" : "", ...TIERS.filter((t) => tiers[t]?.model === n)].filter(Boolean);
+      const labels = [issue ? `not usable: ${issue}` : "", n === getModel() ? "in use" : "", ...TIERS.filter((t) => tiers[t]?.model === n)].filter(Boolean);
       return `- ${n}${labels.length ? ` (${labels.join(", ")})` : ""}`;
     })
     .join("\n");
-  const tierRows = TIERS.map((t) => `- ${t}: ${tiers[t]?.model ?? "(modello attivo)"} · effort ${tiers[t]?.effort ?? "default"}`).join("\n");
-  return `Modelli disponibili:\n${list || "(nessuno)"}\n\nIn uso: ${getModel()} · effort ${getEffort() ?? "default"}\n\nTier dei sub-agent:\n${tierRows}`;
+  const tierRows = TIERS.map((t) => `- ${t}: ${tiers[t]?.model ?? "(active model)"} · effort ${tiers[t]?.effort ?? "default"}`).join("\n");
+  return `Available models:\n${list || "(none)"}\n\nIn use: ${getModel()} · effort ${getEffort() ?? "default"}\n\nSub-agent tiers:\n${tierRows}`;
 }
 
 export const model: Command = {
   name: "model",
-  description: "Elenca i modelli Ollama, cambia modello o effort, o configura un tier dei sub-agent",
-  usage: "/model [nome] [--tier high|medium|low] [--effort off|low|medium|high|default]",
+  description: "List Ollama models, switch model or effort, or configure a sub-agent tier",
+  usage: "/model [name] [--tier high|medium|low] [--effort off|low|medium|high|default]",
   details: [
-    "`/model`: modelli installati, quello in uso, i tier con modello ed effort",
-    "`/model <nome>`: questa tab passa a quel modello (solo modelli che supportano i tool)",
-    "`/model <nome> --tier high|medium|low`: assegna il modello a un tier, usato dai sub-agent (non cambia il modello attivo)",
-    "`--effort off|low|medium|high|default`: livello di ragionamento (`think` di Ollama), per il modello in uso o per il tier indicato",
+    "`/model`: installed models, the one in use, the tiers with model and effort",
+    "`/model <name>`: switches this tab to that model (only models that support tools)",
+    "`/model <name> --tier high|medium|low`: assigns the model to a tier, used by sub-agents (does not change the active model)",
+    "`--effort off|low|medium|high|default`: reasoning level (Ollama's `think`), for the model in use or for the given tier",
   ],
   async run(args) {
     const catalog = await listCatalog();
@@ -58,27 +58,27 @@ export const model: Command = {
     const wanted = words.join(" ");
 
     if (tier !== undefined && !TIERS.includes(tier as Tier)) {
-      return `Tier non valido: ${tier || "(mancante)"}. Usa ${TIERS.join(", ")}.`;
+      return `Invalid tier: ${tier || "(missing)"}. Use ${TIERS.join(", ")}.`;
     }
     if (effort !== undefined && effort !== "default" && !isEffort(effort)) {
-      return `Effort non valido: ${effort || "(mancante)"}. Usa ${EFFORTS.join(", ")}, default.`;
+      return `Invalid effort: ${effort || "(missing)"}. Use ${EFFORTS.join(", ")}, default.`;
     }
 
     if (!wanted && effort === undefined) {
-      if (tier) return "Indica il modello o l'effort: `/model <nome> --tier high`, `/model --tier high --effort low`.";
-      return `${describeConfig(catalog)}\n\nUsa \`/model <nome>\` per cambiare, \`/model <nome> --tier high|medium|low\` per un tier, \`--effort\` per il ragionamento.`;
+      if (tier) return "Specify the model or the effort: `/model <name> --tier high`, `/model --tier high --effort low`.";
+      return `${describeConfig(catalog)}\n\nUse \`/model <name>\` to switch, \`/model <name> --tier high|medium|low\` for a tier, \`--effort\` for reasoning.`;
     }
 
     const results: string[] = [];
     if (wanted) {
       const issue = modelIssue(catalog, wanted);
-      if (issue) return `Modello non utilizzabile (${issue}): ${wanted}. Usa \`/model\` per la lista.`;
+      if (issue) return `Model not usable (${issue}): ${wanted}. Use \`/model\` for the list.`;
       if (tier) {
         setTierConfig(tier as Tier, { model: wanted });
         results.push(`Tier ${tier}: ${wanted}`);
       } else {
         setModel(wanted);
-        results.push(`Modello attivo: ${wanted}`);
+        results.push(`Active model: ${wanted}`);
       }
     }
     if (effort !== undefined) results.push(applyEffort(effort, tier));
@@ -88,19 +88,19 @@ export const model: Command = {
 
 export const effort: Command = {
   name: "effort",
-  description: "Mostra o cambia l'effort di ragionamento del modello in uso o di un tier",
+  description: "Show or change the reasoning effort of the model in use or of a tier",
   usage: "/effort [off|low|medium|high|default] [--tier high|medium|low]",
   details: [
-    "`/effort`: effort attuale del modello in uso e dei tier",
-    "`/effort <livello>`: per il modello in uso; con `--tier` per quel tier dei sub-agent",
-    "`off` spegne il ragionamento, `default` lascia decidere al modello",
+    "`/effort`: current effort of the model in use and of the tiers",
+    "`/effort <level>`: for the model in use; with `--tier` for that sub-agent tier",
+    "`off` turns reasoning off, `default` lets the model decide",
   ],
   async run(args) {
     const { words, tier } = parseFlags(args);
     if (!words.length) {
       const tiers = loadConfig().models;
       return [
-        `In uso (${getModel()}): ${getEffort() ?? "default"}`,
+        `In use (${getModel()}): ${getEffort() ?? "default"}`,
         ...TIERS.map((t) => `${t}: ${tiers[t]?.effort ?? "default"}`),
       ].join("\n");
     }

@@ -14,59 +14,59 @@ const withAgent = (info: SubAgentInfo): Conversation => {
   return conversation;
 };
 
-test("una conversazione vuota è a riposo", () => {
+test("an empty conversation is idle", () => {
   assert.equal(isIdle(new Conversation("s")), true);
 });
 
-test("non è a riposo con un turno in corso", () => {
+test("not idle with a turn in progress", () => {
   const conversation = new Conversation("s");
   conversation.turn = new AbortController();
   assert.equal(isIdle(conversation), false);
 });
 
-test("non è a riposo con un input in coda", () => {
+test("not idle with a queued input", () => {
   const conversation = new Conversation("s");
-  conversation.webInputs.push("ciao");
+  conversation.webInputs.push("hello");
   assert.equal(isIdle(conversation), false);
 });
 
-test("non è a riposo con messaggi in arretrato", () => {
+test("not idle with backlogged messages", () => {
   const conversation = new Conversation("s");
   conversation.backlog.push({ role: "user", content: "x" });
   assert.equal(isIdle(conversation), false);
 });
 
-test("non è a riposo con un'approvazione in attesa", () => {
+test("not idle with a pending approval", () => {
   const conversation = new Conversation("s");
   conversation.pending.push({ id: 1, request: {}, resolve: () => {} } as any);
   assert.equal(isIdle(conversation), false);
 });
 
-test("non è a riposo con una domanda in attesa", () => {
+test("not idle with a pending question", () => {
   const conversation = new Conversation("s");
   conversation.questions.push({ id: 1, agentId: "agent-1", resolve: () => {} } as any);
   assert.equal(isIdle(conversation), false);
 });
 
-test("non è a riposo con un sub-agent in esecuzione o in attesa di istruzioni", () => {
+test("not idle with a sub-agent running or waiting for instructions", () => {
   assert.equal(isIdle(withAgent(agent("agent-1", "running"))), false);
   assert.equal(isIdle(withAgent(agent("agent-1", "idle"))), false);
 });
 
-test("non è a riposo con un sub-agent concluso il cui messaggio non è stato letto", () => {
+test("not idle with a finished sub-agent whose message is unread", () => {
   assert.equal(isIdle(withAgent(agent("agent-1", "finished", 1))), false);
   assert.equal(isIdle(withAgent(agent("agent-1", "error", 2))), false);
   assert.equal(isIdle(withAgent(agent("agent-1", "killed", 1))), false);
 });
 
-test("è a riposo con sub-agent conclusi e messaggi tutti letti", () => {
+test("idle with finished sub-agents and all messages read", () => {
   const conversation = withAgent(agent("agent-1", "finished"));
   conversation.agents.set("agent-2", agent("agent-2", "error"));
   conversation.agents.set("agent-3", agent("agent-3", "killed"));
   assert.equal(isIdle(conversation), true);
 });
 
-test("un solo sub-agent attivo tra molti conclusi basta a non essere a riposo", () => {
+test("a single active sub-agent among many finished ones is enough to not be idle", () => {
   const conversation = withAgent(agent("agent-1", "finished"));
   conversation.agents.set("agent-2", agent("agent-2", "running"));
   assert.equal(isIdle(conversation), false);
@@ -83,66 +83,66 @@ const from = (id: string) => [{ from: id }] as AgentMessage[];
 const ids = (conversation: Conversation) => new Set(conversation.agents.keys());
 const done = (conversation: Conversation) => isWorkDone(conversation, conversation.scheduled!);
 
-test("un'esecuzione senza sub-agent finisce con il primo turno", () => {
+test("a run without sub-agents ends with the first turn", () => {
   const conversation = scheduled();
   assert.equal(done(conversation), false);
-  noteTurnEnd(conversation, ids(conversation), "ok", "risultato");
+  noteTurnEnd(conversation, ids(conversation), "ok", "result");
   assert.equal(done(conversation), true);
   assert.equal(conversation.scheduled!.complete, true);
-  assert.equal(conversation.scheduled!.text, "risultato");
+  assert.equal(conversation.scheduled!.text, "result");
 });
 
-test("se l'utente scrive mentre un sub-agent lavora, il risultato resta quello dello schedule", () => {
+test("if the user writes while a sub-agent works, the result stays the schedule's", () => {
   const worker = agent("a", "running");
   const conversation = scheduled(worker);
-  noteTurnEnd(conversation, ids(conversation), "ok", "ho avviato a");
+  noteTurnEnd(conversation, ids(conversation), "ok", "started a");
   noteInput(conversation);
-  noteTurnEnd(conversation, ids(conversation), "ok", "risposta all'utente");
+  noteTurnEnd(conversation, ids(conversation), "ok", "reply to the user");
   assert.equal(done(conversation), false);
-  assert.equal(conversation.scheduled!.text, "ho avviato a");
+  assert.equal(conversation.scheduled!.text, "started a");
 
   worker.status = "finished";
   noteDelivery(conversation, from("a"));
-  noteTurnEnd(conversation, ids(conversation), "ok", "risultato vero");
+  noteTurnEnd(conversation, ids(conversation), "ok", "real result");
   assert.equal(done(conversation), true);
-  assert.equal(conversation.scheduled!.text, "risultato vero");
+  assert.equal(conversation.scheduled!.text, "real result");
 });
 
-test("gli agenti avviati dalla chat dell'utente non contano per lo schedule", () => {
+test("agents started from the user's chat do not count for the schedule", () => {
   const worker = agent("a", "running");
   const conversation = scheduled(worker);
-  noteTurnEnd(conversation, ids(conversation), "ok", "attesa");
+  noteTurnEnd(conversation, ids(conversation), "ok", "waiting");
   noteInput(conversation);
   const before = ids(conversation);
   conversation.agents.set("b", agent("b", "running"));
   noteTurnEnd(conversation, before, "ok", "chat");
   noteDelivery(conversation, from("b"));
-  noteTurnEnd(conversation, ids(conversation), "ok", "chat di b");
-  assert.equal(conversation.scheduled!.text, "attesa");
+  noteTurnEnd(conversation, ids(conversation), "ok", "chat about b");
+  assert.equal(conversation.scheduled!.text, "waiting");
   worker.status = "finished";
   assert.equal(done(conversation), true);
 });
 
-test("un agente avviato elaborando un risultato atteso fa parte dello schedule", () => {
+test("an agent started while processing an awaited result is part of the schedule", () => {
   const first = agent("a", "running");
   const conversation = scheduled(first);
-  noteTurnEnd(conversation, ids(conversation), "ok", "attesa");
+  noteTurnEnd(conversation, ids(conversation), "ok", "waiting");
   noteInput(conversation);
   first.status = "finished";
   noteDelivery(conversation, from("a"));
   const before = ids(conversation);
   const second = agent("b", "running");
   conversation.agents.set("b", second);
-  noteTurnEnd(conversation, before, "ok", "ora parte b");
+  noteTurnEnd(conversation, before, "ok", "now starting b");
   assert.equal(done(conversation), false);
   second.status = "finished";
   noteDelivery(conversation, from("b"));
-  noteTurnEnd(conversation, ids(conversation), "ok", "finale");
+  noteTurnEnd(conversation, ids(conversation), "ok", "final");
   assert.equal(done(conversation), true);
-  assert.equal(conversation.scheduled!.text, "finale");
+  assert.equal(conversation.scheduled!.text, "final");
 });
 
-test("la tab chiusa a metà turno risulta interrotta, chiusa dopo la fine no", () => {
+test("a tab closed mid-turn counts as stopped, closed after the end does not", () => {
   const during = scheduled();
   during.closed = true;
   noteTurnEnd(during, ids(during), "ok", "");
@@ -150,7 +150,7 @@ test("la tab chiusa a metà turno risulta interrotta, chiusa dopo la fine no", (
   assert.equal(during.scheduled!.complete, false);
 
   const after = scheduled();
-  noteTurnEnd(after, ids(after), "ok", "fatto");
+  noteTurnEnd(after, ids(after), "ok", "done");
   after.closed = true;
   assert.equal(after.scheduled!.outcome, "ok");
   assert.equal(after.scheduled!.complete, true);

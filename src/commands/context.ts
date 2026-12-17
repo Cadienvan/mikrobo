@@ -5,15 +5,15 @@ const BAR_WIDTH = 20;
 
 export const context: Command = {
   name: "context",
-  description: "Mostra quanto contesto dell'agente principale è occupato",
-  details: ["barra e percentuale di token usati sulla finestra del modello"],
+  description: "Show how much of the main agent's context is in use",
+  details: ["bar and percentage of tokens used out of the model's window"],
   async run(_args, { conversation }) {
     const { used, total, estimated } = contextUsage(conversation);
     const ratio = Math.min(used / total, 1);
     const filled = Math.round(ratio * BAR_WIDTH);
     const bar = "█".repeat(filled) + "░".repeat(BAR_WIDTH - filled);
-    const source = estimated ? "stima dai caratteri (nessuna risposta ancora)" : "dall'ultima risposta del modello";
+    const source = estimated ? "estimated from characters (no response yet)" : "from the model's last response";
 
-    return `Contesto: \`${bar}\` ${Math.round(ratio * 100)}% — ${used} / ${total} token\n(${source}; messaggi: ${conversation.messages.length})`;
+    return `Context: \`${bar}\` ${Math.round(ratio * 100)}% — ${used} / ${total} tokens\n(${source}; messages: ${conversation.messages.length})`;
   },
 };

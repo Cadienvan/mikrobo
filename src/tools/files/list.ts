@@ -38,8 +38,8 @@ export default defineTool({
     const out: string[] = [];
     const target = resolvePath(path);
     await walk(target, "", Math.max(1, depth), out);
-    if (!out.length) return withRules(agentId, target, "Cartella vuota");
-    const listing = out.length >= MAX_ENTRIES ? `${out.join("\n")}\n[elenco troncato a ${MAX_ENTRIES} voci]` : out.join("\n");
+    if (!out.length) return withRules(agentId, target, "Empty folder");
+    const listing = out.length >= MAX_ENTRIES ? `${out.join("\n")}\n[listing truncated to ${MAX_ENTRIES} entries]` : out.join("\n");
     return withRules(agentId, target, listing);
   },
 });

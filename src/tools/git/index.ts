@@ -8,7 +8,7 @@ const git_status = defineTool({
   name: "git_status",
   description: "Shows the git status of the workspace: current branch and changed files, in short format. Read-only.",
   parameters: { properties: {} },
-  exec: async (_args, { signal }) => OK_EMPTY(await runGit(WORKSPACE, ["status", "--short", "--branch"], signal), "Nessuna modifica"),
+  exec: async (_args, { signal }) => OK_EMPTY(await runGit(WORKSPACE, ["status", "--short", "--branch"], signal), "No changes"),
 });
 
 const git_diff = defineTool({
@@ -28,7 +28,7 @@ const git_diff = defineTool({
     if (staged) args.push("--cached");
     if (base) args.push(checkRef(base));
     if (path) args.push("--", checkPath(WORKSPACE, path));
-    return OK_EMPTY(await runGit(WORKSPACE, args, signal), "Nessuna differenza");
+    return OK_EMPTY(await runGit(WORKSPACE, args, signal), "No differences");
   },
 });
 
@@ -48,7 +48,7 @@ const git_log = defineTool({
     const n = Math.min(Math.max(Math.trunc(count ?? 10) || 10, 1), MAX_COMMITS);
     const args = ["log", `-n${n}`, "--no-color", "--date=short", "--format=%h %ad %an %s"];
     if (path) args.push("--", checkPath(WORKSPACE, path));
-    return OK_EMPTY(await runGit(WORKSPACE, args, signal), "Nessun commit");
+    return OK_EMPTY(await runGit(WORKSPACE, args, signal), "No commits");
   },
 });
 

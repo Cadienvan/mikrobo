@@ -12,13 +12,13 @@ const TEXT_TYPES = /^(text\/|application\/([\w.-]+\+)?(json|xml)\b|application\/
 export type Page = { status: number; contentType: string; body: string; cut: boolean } | { redirect: string };
 
 export function parsePublicUrl(value: string, base?: string): URL {
-  if (!URL.canParse(value, base)) throw new Error(`URL non valido: ${value}`);
+  if (!URL.canParse(value, base)) throw new Error(`Invalid URL: ${value}`);
   const url = new URL(value, base);
-  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("Sono ammessi solo URL http e https");
-  if (url.username || url.password) throw new Error("L'URL non può contenere credenziali");
-  // Un IP scritto nell'URL non passa dal DNS, quindi nemmeno dal controllo di publicLookup.
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("Only http and https URLs are allowed");
+  if (url.username || url.password) throw new Error("The URL cannot contain credentials");
+  // An IP written in the URL does not go through DNS, so not through the publicLookup check either.
   const host = url.hostname.replace(/^\[|\]$/g, "");
-  if (isIP(host) && !isPublicAddress(host)) throw new Error(`"${host}" è un indirizzo locale o privato`);
+  if (isIP(host) && !isPublicAddress(host)) throw new Error(`"${host}" is a local or private address`);
   url.hash = "";
   return url;
 }
@@ -26,7 +26,7 @@ export function parsePublicUrl(value: string, base?: string): URL {
 function decompress(res: http.IncomingMessage): Readable {
   const encoding = (res.headers["content-encoding"] ?? "identity").toLowerCase();
   if (encoding === "identity") return res;
-  if (encoding !== "gzip" && encoding !== "br") throw new Error(`Codifica non supportata: ${encoding}`);
+  if (encoding !== "gzip" && encoding !== "br") throw new Error(`Unsupported encoding: ${encoding}`);
   const decoder = encoding === "gzip" ? createGunzip() : createBrotliDecompress();
   res.on("error", (err) => decoder.destroy(err));
   return res.pipe(decoder);
@@ -50,7 +50,7 @@ async function readText(res: http.IncomingMessage, contentType: string): Promise
   return { body: decoder.decode(bytes), cut: size > MAX_BYTES };
 }
 
-// Una sola richiesta: i redirect tornano al chiamante, che deve poter chiedere l'approvazione per un altro dominio.
+// A single request: redirects go back to the caller, which must be able to ask approval for another domain.
 export async function getPage(url: URL, stop: AbortSignal): Promise<Page> {
   const signal = AbortSignal.any([stop, AbortSignal.timeout(TIMEOUT_MS)]);
   let response: http.IncomingMessage | undefined;
@@ -73,10 +73,10 @@ export async function getPage(url: URL, stop: AbortSignal): Promise<Page> {
     if (status >= 300 && status < 400 && location) return { redirect: location };
 
     const contentType = response.headers["content-type"] ?? "text/plain";
-    if (!TEXT_TYPES.test(contentType)) throw new Error(`Contenuto non testuale: ${contentType}`);
+    if (!TEXT_TYPES.test(contentType)) throw new Error(`Non-text content: ${contentType}`);
     return { status, contentType, ...(await readText(response, contentType)) };
   } catch (err) {
-    if (signal.aborted && !stop.aborted) throw new Error(`Nessuna risposta completa entro ${TIMEOUT_MS / 1000} secondi`);
+    if (signal.aborted && !stop.aborted) throw new Error(`No complete response within ${TIMEOUT_MS / 1000} seconds`);
     throw err;
   } finally {
     response?.destroy();

@@ -20,10 +20,10 @@ export default defineTool({
 
     const target = resolvePath(path);
     const stats = await fs.lstat(target).catch(() => null);
-    if (stats === null) throw new Error(`"${path}" non esiste`);
-    if (stats.isDirectory()) throw new Error(`"${path}" è una cartella: delete_file elimina solo file`);
+    if (stats === null) throw new Error(`"${path}" does not exist`);
+    if (stats.isDirectory()) throw new Error(`"${path}" is a folder: delete_file only deletes files`);
 
     await fs.unlink(target);
-    return `File "${path}" eliminato`;
+    return `File "${path}" deleted`;
   },
 });

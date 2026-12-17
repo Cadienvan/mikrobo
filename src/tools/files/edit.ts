@@ -26,8 +26,8 @@ export default defineTool({
   },
   exec: async ({ path, old_text = "", new_text, old_texts, new_texts }, { agentId, signal }) => {
     const multi = old_texts !== undefined || new_texts !== undefined;
-    if (multi && (old_text !== "" || new_text !== undefined)) throw new Error("Usa old_text/new_text oppure old_texts/new_texts, non entrambi");
-    if (!multi && new_text === undefined) throw new Error("new_text mancante");
+    if (multi && (old_text !== "" || new_text !== undefined)) throw new Error("Use old_text/new_text or old_texts/new_texts, not both");
+    if (!multi && new_text === undefined) throw new Error("missing new_text");
 
     const decision = await authorize({ agentId, signal, action: "edit_file", path });
     if (!decision.allow) return denial(decision);
@@ -37,19 +37,19 @@ export default defineTool({
     if (multi) {
       const text = await fs.readFile(target, "utf-8");
       await fs.writeFile(target, applyEdits(text, old_texts ?? [], new_texts ?? [], path));
-      return withRules(agentId, target, `File "${path}" modificato (${old_texts?.length} modifiche)`);
+      return withRules(agentId, target, `File "${path}" edited (${old_texts?.length} edits)`);
     }
 
     if (old_text === "") {
       const exists = await fs.access(target).then(() => true, () => false);
-      if (exists) throw new Error(`"${path}" esiste già: passa old_text per modificarlo`);
+      if (exists) throw new Error(`"${path}" already exists: pass old_text to edit it`);
       await fs.mkdir(nodePath.dirname(target), { recursive: true });
       await fs.writeFile(target, new_text as string);
-      return withRules(agentId, target, `File "${path}" creato`);
+      return withRules(agentId, target, `File "${path}" created`);
     }
 
     const text = await fs.readFile(target, "utf-8");
     await fs.writeFile(target, applyEdits(text, [old_text], [new_text!], path));
-    return withRules(agentId, target, `File "${path}" modificato`);
+    return withRules(agentId, target, `File "${path}" edited`);
   },
 });

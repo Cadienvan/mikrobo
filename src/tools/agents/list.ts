@@ -18,6 +18,6 @@ export default defineTool({
       startedAt,
       prompt: prompt.length > 100 ? `${prompt.slice(0, 100)}…` : prompt,
     }));
-    return agents.length ? JSON.stringify(agents, null, 2) : "Nessun agente spawnato";
+    return agents.length ? JSON.stringify(agents, null, 2) : "No agents spawned";
   },
 });

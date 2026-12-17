@@ -17,11 +17,11 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const until = async (cond: () => boolean, ms = 4000): Promise<void> => {
   const t0 = Date.now();
   while (!cond()) {
-    if (Date.now() - t0 > ms) throw new Error("until: tempo scaduto");
+    if (Date.now() - t0 > ms) throw new Error("until: timed out");
     await wait(25);
   }
 };
-// Uno zombie (stato Z) è già terminato e aspetta solo di essere raccolto da init: su Linux non conta come vivo.
+// A zombie (state Z) has already terminated and only waits to be reaped by init: on Linux it does not count as alive.
 const alive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
@@ -31,7 +31,7 @@ const alive = (pid: number): boolean => {
   try {
     return fs.readFileSync(`/proc/${pid}/stat`, "utf-8").split(") ")[1]?.[0] !== "Z";
   } catch {
-    return true; // niente /proc (es. macOS): vale kill(pid, 0)
+    return true; // no /proc (e.g. macOS): kill(pid, 0) decides
   }
 };
 
@@ -40,12 +40,12 @@ after(async () => {
   await Promise.all(managers.map((m) => m.closeAll()));
 });
 
-// Un manager su una lista di definizioni modificabile e con un registro degli avvii.
+// A manager over a mutable list of definitions, with a log of starts.
 function setup(extra: Partial<McpServerDef> = {}, opts: { connectTimeoutMs?: number; callTimeoutMs?: number } = {}) {
   const log = path.join(tempDir(), "starts.log");
   const def: McpServerDef = {
     name: "t",
-    source: "progetto",
+    source: "project",
     command: process.execPath,
     args: [SERVER],
     env: { START_LOG: log },
@@ -61,7 +61,7 @@ function setup(extra: Partial<McpServerDef> = {}, opts: { connectTimeoutMs?: num
   return { def, state, manager, starts, pids, text };
 }
 
-test("avvio pigro: né costruire né configurare avviano un processo", async () => {
+test("lazy start: neither constructing nor configuring starts a process", async () => {
   const { manager, starts } = setup();
   assert.deepEqual(manager.info("t"), { status: "off" });
   manager.scan();
@@ -69,30 +69,30 @@ test("avvio pigro: né costruire né configurare avviano un processo", async () 
   assert.equal(starts(), 0);
 });
 
-test("elenco dei tool con paginazione e stato ready", async () => {
+test("tool list with pagination and ready status", async () => {
   const { manager } = setup();
   const tools = await manager.tools("t");
   assert.deepEqual(tools.map((t) => t.name), ["echo", "env", "fail", "slow", "crash", "pid"]);
-  assert.equal(tools[0].description, "Ripete il testo");
+  assert.equal(tools[0].description, "Repeats the text");
   assert.deepEqual(tools[0].inputSchema, { type: "object", properties: { text: { type: "string" } } });
   assert.deepEqual(manager.info("t"), { status: "ready", tools: 6 });
 });
 
-test("chiamata: testo, errore del tool come isError, tool sconosciuto rifiutato", async () => {
+test("call: text, tool error as isError, unknown tool rejected", async () => {
   const { manager, text } = setup();
-  assert.equal(await text("echo", { text: "ciao" }), "echo: ciao");
-  assert.deepEqual(await manager.call("t", "fail", {}), { content: [{ type: "text", text: "fallito" }], isError: true });
-  await assert.rejects(manager.call("t", "inesistente", {}), /Tool sconosciuto|inesistente/);
-  assert.equal(manager.info("t").status, "ready", "un errore del tool non rompe la connessione");
+  assert.equal(await text("echo", { text: "hello" }), "echo: hello");
+  assert.deepEqual(await manager.call("t", "fail", {}), { content: [{ type: "text", text: "failed" }], isError: true });
+  await assert.rejects(manager.call("t", "nonexistent", {}), /Unknown tool|nonexistent/);
+  assert.equal(manager.info("t").status, "ready", "a tool error does not break the connection");
 });
 
-test("un server non configurato dà un errore chiaro e non parte nulla", async () => {
+test("an unconfigured server gives a clear error and nothing starts", async () => {
   const { manager, starts } = setup();
-  await assert.rejects(manager.call("altro", "echo", {}), /Server MCP non configurato: altro/);
+  await assert.rejects(manager.call("other", "echo", {}), /MCP server not configured: other/);
   assert.equal(starts(), 0);
 });
 
-test("richieste concorrenti condividono un solo avvio", async () => {
+test("concurrent requests share a single start", async () => {
   const { manager, starts } = setup();
   const [a, b, c] = await Promise.all([manager.tools("t"), manager.tools("t"), manager.call("t", "pid", {})]);
   assert.equal(a.length, b.length);
@@ -100,101 +100,101 @@ test("richieste concorrenti condividono un solo avvio", async () => {
   assert.equal(starts(), 1);
 });
 
-test("avvio fallito: errore con la coda di stderr, stato error, nessun blocco", async () => {
+test("failed start: error with the stderr tail, error status, no hang", async () => {
   const { manager } = setup({ args: [SERVER, "--exit"] });
-  await assert.rejects(manager.tools("t"), /Server MCP "t" non avviato.*errore di avvio del server finto/s);
+  await assert.rejects(manager.tools("t"), /MCP server "t" not started.*fake server startup error/s);
   const info = manager.info("t");
   assert.equal(info.status, "error");
-  assert.match(info.error ?? "", /errore di avvio del server finto/);
+  assert.match(info.error ?? "", /fake server startup error/);
 });
 
-test("comando inesistente: errore leggibile", async () => {
-  const { manager } = setup({ command: "/non/esiste/mai", args: [] });
-  await assert.rejects(manager.tools("t"), /non avviato.*ENOENT/s);
+test("nonexistent command: readable error", async () => {
+  const { manager } = setup({ command: "/does/not/exist", args: [] });
+  await assert.rejects(manager.tools("t"), /not started.*ENOENT/s);
   assert.equal(manager.info("t").status, "error");
 });
 
-test("server che non risponde: timeout di connessione, stato error", async () => {
+test("unresponsive server: connection timeout, error status", async () => {
   const { manager, pids } = setup({ args: [SERVER, "--hang"] }, { connectTimeoutMs: 400 });
   const t0 = Date.now();
-  await assert.rejects(manager.tools("t"), /non avviato: .*(nessuna risposta|timed out)/i);
+  await assert.rejects(manager.tools("t"), /not started: .*(no response|timed out)/i);
   assert.ok(Date.now() - t0 < 3000);
   assert.equal(manager.info("t").status, "error");
-  await until(() => !alive(pids()[0]), 6000); // il server bloccato non resta in vita
+  await until(() => !alive(pids()[0]), 6000); // the stuck server does not stay alive
 });
 
-test("server che si blocca nell'elenco dei tool: errore, stato error, processo chiuso", async () => {
+test("server that hangs listing tools: error, error status, process closed", async () => {
   const { manager, pids } = setup({ args: [SERVER, "--hang-list"] }, { connectTimeoutMs: 400 });
-  await assert.rejects(manager.tools("t"), /non avviato/);
+  await assert.rejects(manager.tools("t"), /not started/);
   assert.equal(manager.info("t").status, "error");
   await until(() => !alive(pids()[0]), 6000);
 });
 
-test("timeout di chiamata: errore chiaro, la connessione resta utilizzabile", async () => {
+test("call timeout: clear error, the connection stays usable", async () => {
   const { manager, text } = setup({}, { callTimeoutMs: 300 });
   await manager.tools("t");
-  await assert.rejects(manager.call("t", "slow", { ms: 5000 }), /Il server "t" non ha risposto entro/);
+  await assert.rejects(manager.call("t", "slow", { ms: 5000 }), /Server "t" did not respond within/);
   assert.equal(manager.info("t").status, "ready");
-  assert.equal(await text("echo", { text: "ancora vivo" }), "echo: ancora vivo");
+  assert.equal(await text("echo", { text: "still alive" }), "echo: still alive");
 });
 
-test("annullamento con il segnale: la chiamata fallisce e il server resta connesso", async () => {
+test("cancelling via the signal: the call fails and the server stays connected", async () => {
   const { manager, text } = setup();
   await manager.tools("t");
   const controller = new AbortController();
-  setTimeout(() => controller.abort(new Error("fermato")), 100);
-  await assert.rejects(manager.call("t", "slow", { ms: 5000 }, controller.signal), /fermato|abort/i);
+  setTimeout(() => controller.abort(new Error("stopped")), 100);
+  await assert.rejects(manager.call("t", "slow", { ms: 5000 }, controller.signal), /stopped|abort/i);
   assert.equal(manager.info("t").status, "ready");
   assert.equal(await text("echo", { text: "ok" }), "echo: ok");
 });
 
-test("il server muore durante la chiamata: errore chiaro, stato error, la richiesta dopo si riconnette", async () => {
+test("the server dies during the call: clear error, error status, the next request reconnects", async () => {
   const { manager, starts, text } = setup();
   const before = await text("pid");
-  await assert.rejects(manager.call("t", "crash", {}), /Il server "t" si è chiuso durante la chiamata/);
+  await assert.rejects(manager.call("t", "crash", {}), /Server "t" closed during the call/);
   assert.equal(manager.info("t").status, "error");
   const after = await text("pid");
-  assert.notEqual(after, before, "un processo nuovo");
+  assert.notEqual(after, before, "a new process");
   assert.equal(manager.info("t").status, "ready");
   assert.equal(starts(), 2);
 });
 
-test("il server muore tra una chiamata e l'altra: stato error, poi un solo tentativo per richiesta", async () => {
+test("the server dies between calls: error status, then one attempt per request", async () => {
   const { manager, starts, text } = setup();
   const pid = Number(await text("pid"));
   process.kill(pid, "SIGKILL");
   await until(() => manager.info("t").status === "error");
-  assert.match(manager.info("t").error ?? "", /si è chiuso/);
-  assert.equal(manager.info("t").tools, undefined, "l'elenco dei tool non è più valido");
-  assert.equal(starts(), 1, "nessuna riconnessione in autonomia");
-  assert.equal(await text("echo", { text: "di nuovo" }), "echo: di nuovo");
+  assert.match(manager.info("t").error ?? "", /closed/);
+  assert.equal(manager.info("t").tools, undefined, "the tool list is no longer valid");
+  assert.equal(starts(), 1, "no autonomous reconnection");
+  assert.equal(await text("echo", { text: "again" }), "echo: again");
   assert.equal(starts(), 2);
 });
 
-test("l'ambiente di MIKROBO non arriva al server, quello configurato sì", async () => {
-  process.env.MIKROBO_SECRET_TEST = "non-deve-passare";
+test("MIKROBO's environment does not reach the server, the configured one does", async () => {
+  process.env.MIKROBO_SECRET_TEST = "must-not-pass";
   try {
-    const { text } = setup({ env: { EXTRA_TEST: "visibile", START_LOG: path.join(tempDir(), "l") } });
-    assert.equal(await text("env", { name: "MIKROBO_SECRET_TEST" }), "MIKROBO_SECRET_TEST=(assente)");
-    assert.equal(await text("env", { name: "EXTRA_TEST" }), "EXTRA_TEST=visibile");
-    assert.ok(!(await text("env", { name: "PATH" })).endsWith("(assente)"), "l'ambiente minimo c'è");
+    const { text } = setup({ env: { EXTRA_TEST: "visible", START_LOG: path.join(tempDir(), "l") } });
+    assert.equal(await text("env", { name: "MIKROBO_SECRET_TEST" }), "MIKROBO_SECRET_TEST=(missing)");
+    assert.equal(await text("env", { name: "EXTRA_TEST" }), "EXTRA_TEST=visible");
+    assert.ok(!(await text("env", { name: "PATH" })).endsWith("(missing)"), "the minimal environment is there");
   } finally {
     delete process.env.MIKROBO_SECRET_TEST;
   }
 });
 
-test("una definizione cambiata riavvia il server alla richiesta successiva", async () => {
+test("a changed definition restarts the server on the next request", async () => {
   const { def, state, manager, starts, text } = setup();
   const first = await text("pid");
   state.servers = [{ ...def, args: [SERVER, "--immortal"] }];
   const second = await text("pid");
   assert.notEqual(second, first);
   assert.equal(starts(), 2);
-  assert.equal(alive(Number(first)), false, "il vecchio processo è chiuso");
+  assert.equal(alive(Number(first)), false, "the old process is closed");
   await manager.closeAll();
 });
 
-test("reload: chiude i server cambiati o rimossi, lascia gli altri", async () => {
+test("reload: closes changed or removed servers, leaves the others", async () => {
   const a = setup();
   const b = setup({ name: "u" });
   const manager = new McpManager({ load: () => ({ servers: [...a.state.servers, ...b.state.servers], problems: [] }) });
@@ -205,16 +205,16 @@ test("reload: chiude i server cambiati o rimossi, lascia gli altri", async () =>
 
   await manager.reload();
   assert.equal(manager.info("t").status, "ready");
-  assert.equal(await pidOf("t"), pa, "invariato: stesso processo");
+  assert.equal(await pidOf("t"), pa, "unchanged: same process");
 
-  b.state.servers = []; // "u" rimosso
+  b.state.servers = []; // "u" removed
   await manager.reload();
   assert.equal(manager.info("u").status, "off");
   await until(() => !alive(pb));
   assert.ok(alive(pa));
 });
 
-test("reload: un server con la definizione cambiata viene chiuso, e riparte alla richiesta dopo", async () => {
+test("reload: a server with a changed definition is closed, and restarts on the next request", async () => {
   const { def, state, manager, text } = setup();
   const before = Number(await text("pid"));
   state.servers = [{ ...def, args: [SERVER, "--immortal"] }];
@@ -224,19 +224,19 @@ test("reload: un server con la definizione cambiata viene chiuso, e riparte alla
   assert.notEqual(Number(await text("pid")), before);
 });
 
-test("closeAll durante l'avvio: aspetta la connessione e lascia finire le chiamate già partite", async () => {
+test("closeAll during startup: waits for the connection and lets in-flight calls finish", async () => {
   const { manager } = setup();
   const first = manager.call("t", "pid", {});
-  const second = manager.call("t", "pid", {}); // si accoda alla stessa connessione in avvio
+  const second = manager.call("t", "pid", {}); // queues on the same connection being started
   await manager.closeAll();
   const pids = [await first, await second].map((r) => Number((r.content[0] as { text: string }).text));
-  assert.equal(pids[0], pids[1], "una sola connessione");
+  assert.equal(pids[0], pids[1], "a single connection");
   await until(() => !alive(pids[0]));
   assert.deepEqual(manager.info("t"), { status: "off" });
-  assert.equal(((await manager.call("t", "echo", { text: "dopo" })).content[0] as { text: string }).text, "echo: dopo", "poi riparte");
+  assert.equal(((await manager.call("t", "echo", { text: "after" })).content[0] as { text: string }).text, "echo: after", "then restarts");
 });
 
-test("closeAll termina i processi e riporta lo stato a off", async () => {
+test("closeAll terminates the processes and resets the status to off", async () => {
   const { manager, text } = setup();
   const pid = Number(await text("pid"));
   await manager.closeAll();
@@ -244,13 +244,13 @@ test("closeAll termina i processi e riporta lo stato a off", async () => {
   assert.deepEqual(manager.info("t"), { status: "off" });
 });
 
-// Prova di uscita: un processo figlio di prova usa il manager con un server "immortale", poi esce o riceve un segnale.
+// Exit probe: a child test process uses the manager with an "immortal" server, then exits or receives a signal.
 function probe(mode: "exit" | "wait"): { child: ReturnType<typeof spawn>; serverPid: Promise<number> } {
   const script = path.join(tempDir(), "probe.mjs");
   fs.writeFileSync(
     script,
     `import { McpManager } from ${JSON.stringify(CLIENT_URL)};
-const def = { name: "t", source: "progetto", command: process.execPath, args: [${JSON.stringify(SERVER)}, "--immortal"], env: {} };
+const def = { name: "t", source: "project", command: process.execPath, args: [${JSON.stringify(SERVER)}, "--immortal"], env: {} };
 const m = new McpManager({ load: () => ({ servers: [def], problems: [] }) });
 const r = await m.call("t", "pid", {});
 console.log("PID " + r.content[0].text);
@@ -270,11 +270,11 @@ ${mode === "exit" ? "process.exit(0);" : "setInterval(() => {}, 1e9);"}
   return { child, serverPid };
 }
 
-test("all'uscita di MIKROBO il server non resta orfano", async () => {
+test("when MIKROBO exits the server is not left orphaned", async () => {
   const { child, serverPid } = probe("exit");
   const pid = await serverPid;
   try {
-    await Promise.race([new Promise((resolve) => child.on("exit", resolve)), wait(5000).then(() => Promise.reject(new Error("il processo di prova non è uscito")))]);
+    await Promise.race([new Promise((resolve) => child.on("exit", resolve)), wait(5000).then(() => Promise.reject(new Error("the probe process did not exit")))]);
     await until(() => !alive(pid));
   } finally {
     child.kill("SIGKILL");
@@ -282,7 +282,7 @@ test("all'uscita di MIKROBO il server non resta orfano", async () => {
   }
 });
 
-test("a un segnale di terminazione i server si chiudono e MIKROBO termina comunque per il segnale", async () => {
+test("on a termination signal the servers close and MIKROBO still terminates by the signal", async () => {
   const { child, serverPid } = probe("wait");
   const pid = await serverPid;
   const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) =>
@@ -290,11 +290,11 @@ test("a un segnale di terminazione i server si chiudono e MIKROBO termina comunq
   );
   child.kill("SIGTERM");
   try {
-    const result = await Promise.race([exited, wait(5000).then(() => "scaduto" as const)]);
+    const result = await Promise.race([exited, wait(5000).then(() => "timed out" as const)]);
     assert.deepEqual(result, { code: null, signal: "SIGTERM" });
     await until(() => !alive(pid));
   } finally {
-    child.kill("SIGKILL"); // mai processi di prova rimasti in giro, anche se il test fallisce
+    child.kill("SIGKILL"); // never leave probe processes around, even if the test fails
     if (alive(pid)) process.kill(pid, "SIGKILL");
   }
 });

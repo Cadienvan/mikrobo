@@ -12,8 +12,8 @@ function decodeEntities(text: string): string {
   });
 }
 
-// Conversione essenziale, senza dipendenze: titoli, elenchi e blocchi; link e immagini restano solo come testo.
-// Le regex si fermano al "<" successivo o a fine testo: restano lineari anche su HTML malformato apposta.
+// Bare-bones conversion, no dependencies: headings, lists and blocks; links and images remain only as text.
+// The regexes stop at the next "<" or at the end of the text: they stay linear even on deliberately malformed HTML.
 export function htmlToText(html: string): { title: string; text: string } {
   const title = decodeEntities(html.match(/<title\b[^<>]*>([^<]*)/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
   const preformatted: string[] = [];

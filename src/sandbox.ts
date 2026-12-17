@@ -11,7 +11,7 @@ const MAX_BUFFER_CHARS = 5 * 1024 * 1024;
 const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 const UNSAFE_NO_SANDBOX = process.env.RUN_CODE_UNSAFE === "1";
 
-// Cartelle di credenziali, cronologie e dati dei browser sotto $HOME: non si leggono.
+// Credential folders, shell histories and browser data under $HOME: never read.
 const SECRET_PATHS = [
   ".ssh", ".aws", ".gnupg", ".azure", ".kube", ".docker", ".claude",
   ".config/gcloud", ".config/gh", ".npmrc", ".netrc", ".pypirc", ".git-credentials",
@@ -20,7 +20,7 @@ const SECRET_PATHS = [
   "Library/Application Support/Google/Chrome", "Library/Application Support/Firefox",
 ];
 
-// Servizi Mach che permettono di uscire dalla sandbox (aprire app, Apple Events) o di leggere clipboard e portachiavi.
+// Mach services that allow escaping the sandbox (opening apps, Apple Events) or reading the clipboard and keychain.
 const DENIED_SERVICES = [
   "com.apple.coreservices.launchservicesd",
   "com.apple.coreservices.appleevents",
@@ -30,8 +30,8 @@ const DENIED_SERVICES = [
   "com.apple.SecurityServer",
 ];
 
-// Seatbelt (macOS), le regole successive prevalgono: scrittura solo in workspace, temp e cache npm
-// (esclusi .git/hooks e .git/config); niente lettura di credenziali e .env; segnali solo ai propri processi.
+// Seatbelt (macOS), later rules win: writes only in workspace, temp and npm cache
+// (except .git/hooks and .git/config); no reading of credentials and .env; signals only to its own processes.
 function profile(network: boolean): string {
   const secrets = SECRET_PATHS.map((p) => `(subpath (string-append (param "HOME") "/${p}"))`).join("\n  ");
   const services = DENIED_SERVICES.map((s) => `(global-name "${s}")`).join("\n  ");
@@ -64,7 +64,7 @@ export async function sandboxed(file: string, argv: string[]): Promise<{ file: s
   const available = process.platform === "darwin" && (await fs.access(SANDBOX_EXEC).then(() => true, () => false));
   if (!available) {
     if (UNSAFE_NO_SANDBOX) return { file, argv };
-    throw new Error("Sandbox non disponibile su questo sistema: esecuzione disabilitata (RUN_CODE_UNSAFE=1 per forzarla)");
+    throw new Error("Sandbox not available on this system: execution disabled (RUN_CODE_UNSAFE=1 to force it)");
   }
 
   const params = {
@@ -77,15 +77,15 @@ export async function sandboxed(file: string, argv: string[]): Promise<{ file: s
   return { file: SANDBOX_EXEC, argv: [...defines, "-p", profile(isNetworkOn()), file, ...argv] };
 }
 
-// Ambiente minimo: nessuna chiave API o token del processo padre arriva al comando.
+// Minimal environment: no API key or token from the parent process reaches the command.
 function cleanEnv(): NodeJS.ProcessEnv {
   const keep = ["PATH", "HOME", "TMPDIR", "LANG", "USER", "LOGNAME"];
   return { ...Object.fromEntries(keep.filter((k) => process.env[k]).map((k) => [k, process.env[k]])), TERM: "dumb" };
 }
 
-// Si tiene la coda: gli errori stanno in fondo all'output.
+// Keep the tail: errors are at the end of the output.
 function tail(text: string): string {
-  return text.length > MAX_OUTPUT_CHARS ? `[...troncato...]\n${text.slice(-MAX_OUTPUT_CHARS)}` : text;
+  return text.length > MAX_OUTPUT_CHARS ? `[...truncated...]\n${text.slice(-MAX_OUTPUT_CHARS)}` : text;
 }
 
 function append(buffer: string, chunk: Buffer): string {
@@ -93,7 +93,7 @@ function append(buffer: string, chunk: Buffer): string {
   return next.length > MAX_BUFFER_CHARS ? next.slice(-MAX_BUFFER_CHARS) : next;
 }
 
-// Il comando gira in un process group proprio: al timeout o allo stop si uccide l'intero gruppo, compresi i processi in background.
+// The command runs in its own process group: on timeout or stop the whole group is killed, background processes included.
 export async function runSandboxed(file: string, argv: string[], signal: AbortSignal): Promise<string> {
   const command = await sandboxed(file, argv);
   signal.throwIfAborted();
@@ -126,15 +126,15 @@ export async function runSandboxed(file: string, argv: string[], signal: AbortSi
     child.on("error", (err) => {
       clearTimeout(timer);
       signal.removeEventListener("abort", killGroup);
-      resolve(`exit code: errore\n--- stderr ---\n${err.message}`);
+      resolve(`exit code: error\n--- stderr ---\n${err.message}`);
     });
     child.on("close", (code) => {
       clearTimeout(timer);
       signal.removeEventListener("abort", killGroup);
       killGroup();
-      const status = timedOut ? "timeout" : signal.aborted ? "interrotto dall'utente" : String(code ?? "errore");
+      const status = timedOut ? "timeout" : signal.aborted ? "stopped by the user" : String(code ?? "error");
       resolve(
-        `exit code: ${status}${timedOut ? ` (oltre ${TIMEOUT_MS / 1000}s)` : ""}\n` +
+        `exit code: ${status}${timedOut ? ` (over ${TIMEOUT_MS / 1000}s)` : ""}\n` +
           `--- stdout ---\n${tail(stdout)}\n--- stderr ---\n${tail(stderr)}`
       );
     });

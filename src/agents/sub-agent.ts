@@ -8,20 +8,20 @@ import { AgentStatus, SubAgentInfo, setStatus } from "./registry.js";
 import { runSteps } from "./run-steps.js";
 
 const SYSTEM_PROMPT =
-  "Sei un sub-agent creato da un agent principale (\"main\") per svolgere un compito. " +
-  "Usa i tool a tua disposizione quando necessario. " +
-  "Il tuo è un contratto: la risposta che dai senza chiamare tool è la consegna finale, viene inviata a main e ti chiude. " +
-  "Consegna quindi solo a lavoro finito, con il risultato completo e breve: niente saluti, niente \"resto in attesa\". " +
-  "Se prima di consegnare ti serve una risposta da main, usa agent_send (to: \"main\") con wait_reply true; " +
-  "senza wait_reply è solo un aggiornamento. " +
-  "Lavori in background: l'utente conversa solo con main. " +
-  "Se ti manca una decisione che spetta all'utente e cambia il tuo lavoro, chiedila con question, proponendo la risposta che consigli.";
+  "You are a sub-agent created by a main agent (\"main\") to carry out a task. " +
+  "Use the tools available to you when needed. " +
+  "Yours is a contract: the reply you give without calling tools is the final delivery, it is sent to main and closes you. " +
+  "So deliver only when the work is done, with a complete and short result: no greetings, no \"standing by\". " +
+  "If you need an answer from main before delivering, use agent_send (to: \"main\") with wait_reply true; " +
+  "without wait_reply it is just an update. " +
+  "You work in the background: the user talks only to main. " +
+  "If you lack a decision that belongs to the user and changes your work, ask for it with question, proposing the answer you recommend.";
 
 function subAgentTools(): Record<string, AgentTool> {
   return Object.fromEntries(Object.entries(tools).filter(([name]) => !AGENT_TOOLS_FOR_MAIN.includes(name)));
 }
 
-// La consegna chiude l'agente: da qui in poi solo agent_reopen, chiamato da main, può rimetterlo al lavoro.
+// Delivering closes the agent: from here on only agent_reopen, called by main, can put it back to work.
 async function close(info: SubAgentInfo, status: AgentStatus, type: MessageType, content: string, error?: string): Promise<void> {
   setStatus(info, status, error);
   await sendMessage(info.id, "to-main", info.id, MAIN_AGENT_ID, content, type);
@@ -49,14 +49,14 @@ export async function runSubAgent(info: SubAgentInfo): Promise<void> {
       });
       if (signal.aborted) return;
       if (hitLimit) {
-        const reason = "Limite di passi raggiunto senza consegnare un risultato";
+        const reason = "Step limit reached without delivering a result";
         return await close(info, "error", "error", reason, reason);
       }
 
-      // Istruzioni di main arrivate durante l'ultima generazione: la consegna non ne ha tenuto conto.
+      // Instructions from main that arrived during the last generation: the delivery did not take them into account.
       const late = await readInbox();
       if (signal.aborted) return;
-      if (!late.length) return await close(info, "finished", "result", finalText || "(nessun testo nella risposta finale)");
+      if (!late.length) return await close(info, "finished", "result", finalText || "(no text in the final reply)");
       messages.push(...late);
     }
   } catch (err: any) {

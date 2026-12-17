@@ -8,7 +8,7 @@ for (const [network, prefix] of [
   ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4],
 ] as const) blockedV4.addSubnet(network, prefix);
 
-// In IPv6 si ammette solo lo spazio pubblico, esclusi i tunnel che possono contenere un IPv4 privato (Teredo, 6to4).
+// In IPv6 only public space is allowed, excluding tunnels that can carry a private IPv4 (Teredo, 6to4).
 const publicV6 = new BlockList();
 publicV6.addSubnet("2000::", 3, "ipv6");
 const blockedV6 = new BlockList();
@@ -22,12 +22,12 @@ export function isPublicAddress(address: string): boolean {
   return version === 6 && publicV6.check(address, "ipv6") && !blockedV6.check(address, "ipv6");
 }
 
-// Il controllo sta nella risoluzione usata dalla connessione stessa: un DNS che cambia risposta non lo aggira.
+// The check lives in the resolution used by the connection itself: a DNS that changes its answer cannot get around it.
 export const publicLookup: LookupFunction = (hostname, options, callback) => {
   dns.lookup(hostname, { ...options, all: true }, (err, addresses) => {
     if (err) return callback(err, "", 0);
     if (!addresses.length || !addresses.every((a) => isPublicAddress(a.address))) {
-      return callback(new Error(`"${hostname}" punta a un indirizzo locale o privato`), "", 0);
+      return callback(new Error(`"${hostname}" points to a local or private address`), "", 0);
     }
     if (options.all) callback(null, addresses);
     else callback(null, addresses[0].address, addresses[0].family);

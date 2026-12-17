@@ -11,22 +11,22 @@ import { publish, stateChanged } from "./hub.js";
 type Runner = (conversation: Conversation) => Promise<void>;
 let runner: Runner = async () => {};
 
-// Il loop vive in index.ts: registrarlo qui evita che comandi e server dipendano da lui.
+// The loop lives in index.ts: registering it here keeps commands and server from depending on it.
 export const setRunner = (fn: Runner): void => {
   runner = fn;
 };
 
-// Il modello salvato con la sessione può non essere più utilizzabile: in quel caso resta quello della tab.
+// The model saved with the session may no longer be usable: in that case the tab's model stays.
 export async function resumableConfig(saved: SavedSession): Promise<{ config?: ModelConfig; note: string }> {
   if (!saved.config) return { note: "" };
   const catalog = await listCatalog().catch(() => null);
   const issue = catalog && modelIssue(catalog, saved.config.model);
   return issue
-    ? { note: `\nIl modello della sessione, ${saved.config.model}, non è utilizzabile (${issue}): resta quello della tab.` }
-    : { config: saved.config, note: `\nModello: ${saved.config.model} · effort ${saved.config.effort ?? "default"}` };
+    ? { note: `\nThe session's model, ${saved.config.model}, is not usable (${issue}): keeping the tab's model.` }
+    : { config: saved.config, note: `\nModel: ${saved.config.model} · effort ${saved.config.effort ?? "default"}` };
 }
 
-// Senza una configurazione propria, la nuova tab eredita modello ed effort da quella da cui viene aperta.
+// Without its own config, the new tab inherits model and effort from the tab it is opened from.
 export function openConversation(sessionId?: string, history: Message[] = [], config?: ModelConfig): Conversation {
   const conversation = new Conversation(sessionId ?? newSession());
   const opener = currentIfAny();
@@ -48,7 +48,7 @@ function stopAgents(conversation: Conversation): void {
   });
 }
 
-// La tab passa a un'altra sessione: gli agenti della vecchia vengono fermati, non devono scrivere nella nuova.
+// The tab switches to another session: the old session's agents are stopped, they must not write into the new one.
 export function resetSession(conversation: Conversation, sessionId: string, history: Message[], config?: ModelConfig): void {
   stopAgents(conversation);
   conversation.agents.clear();
@@ -60,7 +60,7 @@ export function resetSession(conversation: Conversation, sessionId: string, hist
   conversation.notes = [];
   conversation.alwaysAllowed.clear();
   conversation.rulesSeen.clear();
-  conversation.mcpEnabled.clear(); // una sessione nuova riparte dai default: nessun server MCP attivo
+  conversation.mcpEnabled.clear(); // a new session starts from the defaults: no MCP server enabled
   conversation.scheduled = undefined;
   conversation.scheduleId = undefined;
   if (config) conversation.setConfig(config);
@@ -71,7 +71,7 @@ export function resetSession(conversation: Conversation, sessionId: string, hist
   stateChanged();
 }
 
-// Ferma solo il turno dell'agente principale: la tab resta aperta e i sub-agent continuano.
+// Stops only the main agent's turn: the tab stays open and sub-agents keep going.
 export function stopTurn(conversation: Conversation): boolean {
   if (!conversation.turn) return false;
   conversation.turn.abort();
@@ -85,7 +85,7 @@ export function startNewSession(conversation: Conversation): string {
   return id;
 }
 
-// L'ultima tab non si chiude: ne serve sempre una.
+// The last tab cannot be closed: there must always be one.
 export function closeConversation(conversation: Conversation): boolean {
   if (conversations.size <= 1 || !conversations.has(conversation.tabId)) return false;
   stopAgents(conversation);

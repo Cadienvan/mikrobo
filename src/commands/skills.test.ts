@@ -5,7 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { Conversation } from "../conversation.js";
 
-// Il workspace si fissa all'import di paths.ts: si cambia cartella prima di caricare il comando e il tool.
+// The workspace is fixed when paths.ts is imported: change directory before loading the command and the tool.
 const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-cmd-skills-")));
 const put = (rel: string, text: string) => {
   fs.mkdirSync(path.dirname(path.join(ws, rel)), { recursive: true });
@@ -16,34 +16,34 @@ const { runCommand } = await import("./index.js");
 const tools = (await import("../tools/index.js")).default;
 const ctx = { conversation: {} as Conversation };
 
-test("/skills: senza skill spiega dove crearle", async () => {
-  assert.match((await runCommand("/skills", ctx))!, /Nessuna skill/);
+test("/skills: with no skills explains where to create them", async () => {
+  assert.match((await runCommand("/skills", ctx))!, /No skills/);
 });
 
-test("/skills: elenca le valide e segnala i problemi", async () => {
-  put(".mikrobo/skills/demo/SKILL.md", "---\ndescription: fa una demo\n---\ncorpo");
-  put(".mikrobo/skills/rotta/SKILL.md", "---\nname: rotta\n---\ncorpo");
+test("/skills: lists the valid ones and reports problems", async () => {
+  put(".mikrobo/skills/demo/SKILL.md", "---\ndescription: does a demo\n---\nbody");
+  put(".mikrobo/skills/broken/SKILL.md", "---\nname: broken\n---\nbody");
   const out = (await runCommand("/skills", ctx))!;
-  assert.match(out, /`demo` · progetto · fa una demo/);
-  assert.match(out, /Problemi:\n- progetto\/rotta: manca la description/);
+  assert.match(out, /`demo` · project · does a demo/);
+  assert.match(out, /Problems:\n- project\/broken: missing description/);
 });
 
-test("/help documenta /skills", async () => {
+test("/help documents /skills", async () => {
   assert.match((await runCommand("/help", ctx))!, /`\/skills`/);
 });
 
-test("skill_load è nel registro dei tool, per main e per i sub-agent", async () => {
+test("skill_load is in the tool registry, for main and for sub-agents", async () => {
   assert.ok(tools.skill_load);
   const { AGENT_TOOLS_FOR_MAIN } = await import("../tools/agents/main-only.js");
   assert.ok(!AGENT_TOOLS_FOR_MAIN.includes("skill_load"));
 });
 
-test("skill_load: corpo, cartella e file di supporto; errore per una sconosciuta", async () => {
+test("skill_load: body, folder and supporting files; error for an unknown one", async () => {
   put(".mikrobo/skills/demo/extra.md", "x");
   const signal = new AbortController().signal;
   const out = await tools.skill_load.exec({ name: "demo" }, { agentId: "main", signal });
-  assert.ok(out.startsWith("[skill: demo · progetto]\nCartella: " + path.join(ws, ".mikrobo/skills/demo")));
-  assert.ok(out.includes("File di supporto (leggili con read_file se servono): extra.md"));
-  assert.ok(out.endsWith("\n\ncorpo"));
-  await assert.rejects(tools.skill_load.exec({ name: "boh" }, { agentId: "main", signal }), /Skill sconosciuta: "boh"\. Disponibili: demo/);
+  assert.ok(out.startsWith("[skill: demo · project]\nFolder: " + path.join(ws, ".mikrobo/skills/demo")));
+  assert.ok(out.includes("Supporting files (read them with read_file if needed): extra.md"));
+  assert.ok(out.endsWith("\n\nbody"));
+  await assert.rejects(tools.skill_load.exec({ name: "nope" }, { agentId: "main", signal }), /Unknown skill: "nope"\. Available: demo/);
 });

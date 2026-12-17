@@ -29,7 +29,7 @@ function readEvents(id: string): any[] {
     .map((line) => JSON.parse(line));
 }
 
-// I comandi slash sono registrati come eventi "user" ma non fanno parte della conversazione.
+// Slash commands are recorded as "user" events but are not part of the conversation.
 const isMainTurn = (e: any, kind: "user" | "assistant") =>
   e.agent === MAIN_AGENT_ID && e.kind === kind && !(kind === "user" && e.text.startsWith("/"));
 
@@ -55,14 +55,14 @@ export function listSessions(): SessionInfo[] {
 
 export type SavedSession = { id: string; messages: Message[]; config?: ModelConfig };
 
-// Il testo salvato è quello mostrato all'utente (senza tool call): il resume ripristina il dialogo, non lo stato dei tool.
-// Non cambia la sessione di nessuno: lo fa il chiamante.
+// The saved text is what the user saw (no tool calls): resuming restores the dialogue, not the tools' state.
+// It does not switch anyone's session: the caller does.
 export function readSession(prefix: string): SavedSession | string {
   const matches = fs.existsSync(SESSIONS_DIR)
     ? fs.readdirSync(SESSIONS_DIR).filter((f) => f.endsWith(".jsonl") && f.startsWith(prefix))
     : [];
-  if (!prefix || matches.length === 0) return `Sessione non trovata: ${prefix}`;
-  if (matches.length > 1) return `ID ambiguo: ${prefix}`;
+  if (!prefix || matches.length === 0) return `Session not found: ${prefix}`;
+  if (matches.length > 1) return `Ambiguous ID: ${prefix}`;
 
   const id = matches[0].slice(0, -".jsonl".length);
   const messages: Message[] = [];

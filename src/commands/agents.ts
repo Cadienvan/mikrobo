@@ -3,12 +3,12 @@ import { Command } from "./models.js";
 
 export const agents: Command = {
   name: "agents",
-  description: "Elenca i sub-agent, mostra un dettaglio o ferma un agente attivo",
+  description: "List the sub-agents, show one in detail or stop an active one",
   usage: "/agents [id | kill <id>]",
   details: [
-    "`/agents`: tutti gli agenti, attivi prima dei completati",
-    "`/agents <id>`: dettaglio di un agente (basta un prefisso dell'id)",
-    "`/agents kill <id>`: ferma un agente attivo",
+    "`/agents`: all agents, active before completed",
+    "`/agents <id>`: details of an agent (a prefix of the id is enough)",
+    "`/agents kill <id>`: stops an active agent",
   ],
   async run(args) {
     const [first, second] = args.trim().split(/\s+/);
@@ -21,23 +21,23 @@ export const agents: Command = {
 
     if (first === "kill") {
       const target = second ? find(second) : undefined;
-      if (!target) return `Agente non trovato o ambiguo: ${second ?? "(mancante)"}`;
-      return killSubAgent(target.id) ? `Agente ${target.id} fermato` : `L'agente ${target.id} era già terminato (${target.status})`;
+      if (!target) return `Agent not found or ambiguous: ${second ?? "(missing)"}`;
+      return killSubAgent(target.id) ? `Agent ${target.id} stopped` : `Agent ${target.id} had already finished (${target.status})`;
     }
 
     if (first) {
       const target = find(first);
-      if (!target) return `Agente non trovato o ambiguo: ${first}`;
+      if (!target) return `Agent not found or ambiguous: ${first}`;
       return [
         `**${target.id}** · ${target.status}`,
-        `- modello: ${target.model}${target.effort ? ` · effort ${target.effort}` : ""}${target.tier ? ` · tier ${target.tier}` : ""}`,
-        ...(target.error ? [`- errore: ${target.error}`] : []),
-        `- avviato: ${new Date(target.startedAt).toLocaleString("it-IT")}`,
-        `- compito: ${target.prompt.length > 300 ? `${target.prompt.slice(0, 300)}…` : target.prompt}`,
+        `- model: ${target.model}${target.effort ? ` · effort ${target.effort}` : ""}${target.tier ? ` · tier ${target.tier}` : ""}`,
+        ...(target.error ? [`- error: ${target.error}`] : []),
+        `- started: ${new Date(target.startedAt).toLocaleString("en-US")}`,
+        `- task: ${target.prompt.length > 300 ? `${target.prompt.slice(0, 300)}…` : target.prompt}`,
       ].join("\n");
     }
 
-    if (!all.length) return "Nessun agente in questa sessione.";
+    if (!all.length) return "No agents in this session.";
     const sorted = [...all].sort((a, b) => Number(isActive(b)) - Number(isActive(a)));
     return sorted.map((a) => `- \`${a.id}\` · ${a.status} · ${a.model} · ${a.prompt.replace(/\s+/g, " ").slice(0, 60)}`).join("\n");
   },

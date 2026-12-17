@@ -12,9 +12,9 @@ export default defineTool({
   },
   exec: async ({ seconds }, { signal }) => {
     if (!(seconds >= 0)) {
-      throw new Error(`Numero di secondi non valido: ${seconds}`);
+      throw new Error(`Invalid number of seconds: ${seconds}`);
     }
     await setTimeout(seconds * 1000, undefined, { signal });
-    return `Atteso ${seconds} secondi`;
+    return `Waited ${seconds} seconds`;
   },
 });

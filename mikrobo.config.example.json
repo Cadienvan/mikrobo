@@ -1,14 +1,14 @@
 {
   "models": {
-    "high": { "model": "nome-modello-per-compiti-complessi", "effort": "high" },
-    "medium": { "model": "nome-modello-per-compiti-normali", "effort": "medium" },
-    "low": { "model": "nome-modello-per-compiti-meccanici", "effort": "off" }
+    "high": { "model": "model-for-complex-tasks", "effort": "high" },
+    "medium": { "model": "model-for-ordinary-tasks", "effort": "medium" },
+    "low": { "model": "model-for-mechanical-tasks", "effort": "off" }
   },
   "mcpServers": {
-    "esempio-sostituiscimi": {
+    "example-replace-me": {
       "command": "npx",
-      "args": ["-y", "nome-pacchetto-server-mcp"],
-      "env": { "NOME_VARIABILE": "valore" }
+      "args": ["-y", "mcp-server-package-name"],
+      "env": { "VARIABLE_NAME": "value" }
     }
   }
 }

@@ -8,7 +8,7 @@ import { DATA_DIR } from "./constants.js";
 
 export type MailboxDirection = "to-sub" | "to-main";
 
-// "result" ed "error" chiudono l'agente che li manda; "question" lo lascia in attesa della risposta.
+// "result" and "error" close the agent that sends them; "question" leaves it waiting for the reply.
 export type MessageType = "message" | "question" | "result" | "error" | "reopen";
 
 export type AgentMessage = {
@@ -60,17 +60,17 @@ export function createReader(subAgentId: string, direction: MailboxDirection): (
   return async () => {
     const lines = (await fs.readFile(mailboxPath(subAgentId, direction), "utf-8")).split("\n").filter(Boolean);
     const fresh = lines.slice(seen);
-    seen = Math.max(seen, lines.length); // due letture sovrapposte possono finire in ordine inverso
+    seen = Math.max(seen, lines.length); // two overlapping reads can finish in reverse order
     return fresh.map((line) => JSON.parse(line));
   };
 }
 
 const HEADERS: Record<MessageType, (from: string) => string> = {
-  message: (from) => `[messaggio da ${from}]`,
-  question: (from) => `[domanda di ${from}, fermo in attesa: rispondi con agent_send]`,
-  result: (from) => `[risultato finale di ${from}: lavoro concluso, agente chiuso, non rispondergli]`,
-  error: (from) => `[${from} si è chiuso con un errore]`,
-  reopen: (from) => `[nuovo lavoro da ${from}: al termine consegna un nuovo risultato]`,
+  message: (from) => `[message from ${from}]`,
+  question: (from) => `[question from ${from}, waiting: reply with agent_send]`,
+  result: (from) => `[final result from ${from}: work done, agent closed, do not reply]`,
+  error: (from) => `[${from} closed with an error]`,
+  reopen: (from) => `[new work from ${from}: deliver a new result when done]`,
 };
 
 export function toConversationMessage(message: AgentMessage): Message {

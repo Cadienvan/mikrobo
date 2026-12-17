@@ -51,12 +51,12 @@ function processAlive(pid: number): boolean {
   }
 }
 
-// Una data salvata può essere già passata: qui serve solo riconoscerla, senza convalidarla.
+// A saved date may already be past: here it only needs recognising, not validating.
 const isOneShot = (cadence: string): boolean => /^\d{4}-\d{2}-\d{2} /.test(cadence);
 
 export type ScheduleStore = ReturnType<typeof createStore>;
 
-// Più istanze di MIKROBO possono condividere la cartella: ogni modifica rilegge il file sotto lock.
+// Several MIKROBO instances can share the folder: every change rereads the file under lock.
 export function createStore(dir: string) {
   const file = path.join(dir, "schedules.json");
   const lockFile = path.join(dir, "schedules.lock");
@@ -68,7 +68,7 @@ export function createStore(dir: string) {
   const isRunning = ({ id, run }: Schedule): boolean =>
     run !== undefined && (run.pid === process.pid ? ownRuns.has(runKey(id, run.n)) : processAlive(run.pid));
 
-  // Conta anche la freschezza del file: dopo un riavvio lo stesso pid può essere di un altro programma.
+  // The file's freshness counts too: after a reboot the same pid may belong to another program.
   function isTabHeldElsewhere({ id }: Schedule): boolean {
     const age = Date.now() - (fs.statSync(tabFile(id), { throwIfNoEntry: false })?.mtimeMs ?? 0);
     if (age > TAB_HOLD_MS) return false;
@@ -88,7 +88,7 @@ export function createStore(dir: string) {
       const parsed = JSON.parse(text);
       if (Array.isArray(parsed)) return parsed;
     } catch {}
-    throw new Error(`Il file degli schedule non è leggibile, correggilo o spostalo: ${file}`);
+    throw new Error(`The schedules file is unreadable, fix or move it: ${file}`);
   }
 
   function replaceFile(target: string, content: string): void {
@@ -115,12 +115,12 @@ export function createStore(dir: string) {
         fs.rmSync(lockFile, { force: true });
         continue;
       }
-      if (Date.now() > deadline) throw new Error("Il file degli schedule è occupato da un'altra istanza: riprova.");
+      if (Date.now() > deadline) throw new Error("The schedules file is locked by another instance: try again.");
       await sleep(LOCK_RETRY_MS);
     }
   }
 
-  // `change` è sincrona: il lock dura solo il tempo di una lettura e una scrittura.
+  // `change` is synchronous: the lock lasts only for one read and one write.
   async function mutate<T>(change: (schedules: Schedule[]) => T): Promise<T> {
     const release = await lock();
     try {
@@ -135,8 +135,8 @@ export function createStore(dir: string) {
 
   function find(schedules: Schedule[], prefix: string): Schedule {
     const matches = prefix ? schedules.filter((s) => s.id.startsWith(prefix)) : [];
-    if (!matches.length) throw new Error(`Schedule non trovato: ${prefix || "(id mancante)"}`);
-    if (matches.length > 1) throw new Error(`ID ambiguo: ${prefix}`);
+    if (!matches.length) throw new Error(`Schedule not found: ${prefix || "(missing id)"}`);
+    if (matches.length > 1) throw new Error(`Ambiguous ID: ${prefix}`);
     return matches[0];
   }
 
@@ -157,7 +157,7 @@ export function createStore(dir: string) {
     delete schedule.run;
   }
 
-  // MIKROBO può essersi chiuso a lavoro in corso, oppure dopo aver salvato il risultato ma prima di aggiornare lo schedule.
+  // MIKROBO may have exited mid-run, or after saving the result but before updating the schedule.
   const interruptedRun = (id: string, { n, startedAt, session }: CurrentRun): SavedRun =>
     readRuns(id).find((r) => r.n === n) ?? { n, startedAt, session, outcome: "stopped", text: "" };
 
@@ -173,9 +173,9 @@ export function createStore(dir: string) {
 
     create: (input: NewSchedule, now = Date.now()): Promise<ScheduleView> => {
       const prompt = input.prompt.trim();
-      if (!prompt) throw new Error("Manca il prompt da eseguire.");
-      if (prompt.startsWith("/")) throw new Error("Il prompt non può iniziare con /: i comandi non si possono pianificare.");
-      if (input.autoDestroy && input.reuseTab) throw new Error("--auto-destroy e --reuse-tab si escludono: il primo chiude la tab, il secondo la riusa.");
+      if (!prompt) throw new Error("Missing the prompt to run.");
+      if (prompt.startsWith("/")) throw new Error("The prompt cannot start with /: commands cannot be scheduled.");
+      if (input.autoDestroy && input.reuseTab) throw new Error("--auto-destroy and --reuse-tab are mutually exclusive: the first closes the tab, the second reuses it.");
       const cadence = parseCadence(input.cadence, now);
       return mutate((schedules) => {
         const schedule: Schedule = {
@@ -196,7 +196,7 @@ export function createStore(dir: string) {
     pause: (prefix: string): Promise<ScheduleView> =>
       mutate((schedules) => {
         const schedule = find(schedules, prefix);
-        if (schedule.status !== "active") throw new Error(`Lo schedule ${schedule.id} è già ${schedule.status === "done" ? "concluso" : "sospeso"}.`);
+        if (schedule.status !== "active") throw new Error(`Schedule ${schedule.id} is already ${schedule.status === "done" ? "done" : "paused"}.`);
         schedule.status = "paused";
         schedule.nextRunAt = null;
         return view(schedule);
@@ -205,12 +205,12 @@ export function createStore(dir: string) {
     resume: (prefix: string, now = Date.now()): Promise<ScheduleView> =>
       mutate((schedules) => {
         const schedule = find(schedules, prefix);
-        if (schedule.status === "active") throw new Error(`Lo schedule ${schedule.id} è già attivo.`);
-        if (schedule.status === "done") throw new Error(`Lo schedule ${schedule.id} è concluso: per rieseguirlo cambia la cadenza con edit.`);
+        if (schedule.status === "active") throw new Error(`Schedule ${schedule.id} is already active.`);
+        if (schedule.status === "done") throw new Error(`Schedule ${schedule.id} is done: to run it again, change the cadence with edit.`);
         try {
           schedule.nextRunAt = nextRun(parseCadence(schedule.cadence, now), schedule.anchorAt, now);
         } catch (err: any) {
-          throw new Error(`${err.message} Cambia la cadenza con edit.`);
+          throw new Error(`${err.message} Change the cadence with edit.`);
         }
         schedule.status = "active";
         return view(schedule);
@@ -237,7 +237,7 @@ export function createStore(dir: string) {
         return schedule.id;
       }),
 
-    // Dalla più recente; quella in corso, o rimasta a metà per la chiusura di MIKROBO, non è ancora nel file.
+    // Newest first; the running one, or one left half-done when MIKROBO exited, is not in the file yet.
     history(prefix: string): { schedule: ScheduleView; runs: RunRecord[] } {
       const schedule = view(find(read(), prefix));
       const runs: RunRecord[] = readRuns(schedule.id);
@@ -248,13 +248,13 @@ export function createStore(dir: string) {
       return { schedule, runs: runs.reverse() };
     },
 
-    // Con --reuse-tab lo schedule spetta all'istanza che ha la tab aperta, finché la rinnova.
+    // With --reuse-tab the schedule belongs to the instance holding the tab open, as long as it renews it.
     holdTab(id: string): void {
       fs.mkdirSync(path.dirname(tabFile(id)), { recursive: true });
       fs.writeFileSync(tabFile(id), String(process.pid));
     },
 
-    // Chi fa avanzare nextRunAt sotto lock è l'unico a eseguire: due istanze non lanciano la stessa esecuzione.
+    // Whoever advances nextRunAt under lock is the only one to run it: two instances never launch the same run.
     async claimDue(workspace: string, isTabBusy: (schedule: Schedule) => boolean, now = Date.now()): Promise<Schedule[]> {
       const isDue = (s: Schedule) =>
         s.workspace === workspace && s.status === "active" && s.nextRunAt !== null && s.nextRunAt <= now && !(s.reuseTab && isTabHeldElsewhere(s));

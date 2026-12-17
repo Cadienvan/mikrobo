@@ -6,8 +6,8 @@ import { McpManager } from "./client.js";
 import { loadMcpConfig } from "./config.js";
 import { buildMcpTools } from "./tools.js";
 
-// Un manager per processo, condiviso da tutte le tab: i server sono processi, l'attivazione e le approvazioni sono per tab.
+// One manager per process, shared by all tabs: servers are processes, activation and approvals are per tab.
 export const mcp = new McpManager({ load: () => loadMcpConfig(CONFIG_FILE, WORKSPACE) });
 
-// I tool MCP della tab corrente, da unire ai tool nativi a ogni passo del loop.
+// The current tab's MCP tools, merged with the native tools at every loop step.
 export const mcpTools = (): Record<string, AgentTool> => buildMcpTools(current().mcpEnabled, mcp);

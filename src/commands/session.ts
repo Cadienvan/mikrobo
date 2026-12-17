@@ -2,39 +2,39 @@ import { listSessions, readSession } from "#agents/sessions.js";
 import { resetSession, resumableConfig, sessionOpenIn, startNewSession } from "../lifecycle.js";
 import { Command } from "./models.js";
 
-const formatDate = (iso: string) => new Date(iso).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" });
+const formatDate = (iso: string) => new Date(iso).toLocaleString("en-US", { dateStyle: "short", timeStyle: "short" });
 
 export const session: Command = {
   name: "session",
-  description: "Elenca le ultime 30 sessioni, riprendine una in questa tab o inizia una nuova",
+  description: "List the last 30 sessions, resume one in this tab or start a new one",
   usage: "/session [id|new]",
   details: [
-    "`/session`: ultime 30 sessioni, con hash, data e anteprima",
-    "`/session <id>`: riprende la sessione in questa tab (basta un prefisso dell'hash); con il modello e l'effort del suo ultimo turno; gli agenti in corso vengono fermati",
-    "`/session new`: svuota la conversazione e apre una nuova sessione",
+    "`/session`: last 30 sessions, with hash, date and preview",
+    "`/session <id>`: resumes the session in this tab (a prefix of the hash is enough), with the model and effort of its last turn; running agents are stopped",
+    "`/session new`: clears the conversation and opens a new session",
   ],
   async run(args, { conversation }) {
     const arg = args.trim();
 
-    if (arg === "new") return `Nuova sessione: ${startNewSession(conversation)}`;
+    if (arg === "new") return `New session: ${startNewSession(conversation)}`;
 
     if (arg) {
       const resumed = readSession(arg);
       if (typeof resumed === "string") return resumed;
       const { config, note } = await resumableConfig(resumed);
       const owner = sessionOpenIn(resumed.id);
-      if (owner && owner !== conversation) return `La sessione ${resumed.id} è già aperta nella tab ${owner.tabId}.`;
+      if (owner && owner !== conversation) return `Session ${resumed.id} is already open in tab ${owner.tabId}.`;
       resetSession(conversation, resumed.id, resumed.messages, config);
-      return `Sessione ripresa: ${resumed.id} (${resumed.messages.length} messaggi)${note}`;
+      return `Session resumed: ${resumed.id} (${resumed.messages.length} messages)${note}`;
     }
 
     const sessions = listSessions();
-    if (!sessions.length) return "Nessuna sessione precedente.";
+    if (!sessions.length) return "No previous sessions.";
     const rows = sessions.map((s) => {
       const open = sessionOpenIn(s.id);
-      const mark = open ? ` (tab ${open.tabId}${open === conversation ? ", questa" : ""})` : "";
-      return `- \`${s.id}\` · ${formatDate(s.startedAt)} · ${s.turns} turni · ${s.preview}${mark}`;
+      const mark = open ? ` (tab ${open.tabId}${open === conversation ? ", this one" : ""})` : "";
+      return `- \`${s.id}\` · ${formatDate(s.startedAt)} · ${s.turns} turns · ${s.preview}${mark}`;
     });
-    return `Ultime sessioni:\n${rows.join("\n")}\n\nUsa \`/session <id>\` per riprenderne una.`;
+    return `Recent sessions:\n${rows.join("\n")}\n\nUse \`/session <id>\` to resume one.`;
   },
 };

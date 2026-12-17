@@ -23,93 +23,93 @@ const put = (file: string, text: string): string => {
   fs.writeFileSync(file, text);
   return file;
 };
-const skill = (dir: string, folder: string, front: string, body = "Istruzioni.") =>
+const skill = (dir: string, folder: string, front: string, body = "Instructions.") =>
   put(path.join(dir, folder, "SKILL.md"), `---\n${front}\n---\n${body}`);
 
-test("parseFrontmatter: chiavi, virgolette, CRLF e BOM", () => {
-  const { meta, body } = parseFrontmatter('\uFEFF---\r\nname: demo\r\ndescription: "Fa una cosa: bene"\r\n---\r\nCorpo\r\nsu due righe');
-  assert.deepEqual(meta, { name: "demo", description: "Fa una cosa: bene" });
-  assert.equal(body, "Corpo\nsu due righe");
+test("parseFrontmatter: keys, quotes, CRLF and BOM", () => {
+  const { meta, body } = parseFrontmatter('\uFEFF---\r\nname: demo\r\ndescription: "Does one thing: well"\r\n---\r\nBody\r\non two lines');
+  assert.deepEqual(meta, { name: "demo", description: "Does one thing: well" });
+  assert.equal(body, "Body\non two lines");
 });
 
-test("parseFrontmatter: valori su più righe, anche con > e |", () => {
-  const folded = parseFrontmatter("---\nname: a\ndescription: >\n  prima riga\n  seconda riga\nother: x\n---\ncorpo");
-  assert.equal(folded.meta.description, "prima riga seconda riga");
+test("parseFrontmatter: multi-line values, also with > and |", () => {
+  const folded = parseFrontmatter("---\nname: a\ndescription: >\n  first line\n  second line\nother: x\n---\nbody");
+  assert.equal(folded.meta.description, "first line second line");
   assert.equal(folded.meta.other, "x");
-  assert.equal(parseFrontmatter("---\ndescription: uno\n  due\n---\n").meta.description, "uno due");
+  assert.equal(parseFrontmatter("---\ndescription: one\n  two\n---\n").meta.description, "one two");
 });
 
-test("parseFrontmatter: senza frontmatter, o non chiuso, il testo resta tutto corpo", () => {
-  assert.deepEqual(parseFrontmatter("solo testo"), { meta: {}, body: "solo testo" });
-  assert.deepEqual(parseFrontmatter("---\nname: a\nnon chiuso"), { meta: {}, body: "---\nname: a\nnon chiuso" });
+test("parseFrontmatter: without frontmatter, or unclosed, the whole text stays body", () => {
+  assert.deepEqual(parseFrontmatter("just text"), { meta: {}, body: "just text" });
+  assert.deepEqual(parseFrontmatter("---\nname: a\nunclosed"), { meta: {}, body: "---\nname: a\nunclosed" });
   assert.equal(parseFrontmatter("---\nname: a\n---").body, "");
 });
 
-test("listSkills: cartelle assenti o vuote non sono un errore", () => {
+test("listSkills: missing or empty folders are not an error", () => {
   assert.deepEqual(listSkills(tempDir(), tempDir()), { skills: [], problems: [] });
 });
 
-test("listSkills: nome di default dalla cartella, ordinate, con la fonte", () => {
+test("listSkills: default name from the folder, sorted, with the source", () => {
   const install = tempDir();
   const ws = tempDir();
-  skill(installSkillsDir(install), "zeta", "description: ultima");
-  skill(projectSkillsDir(ws), "alfa", "name: alfa-uno\ndescription: prima");
+  skill(installSkillsDir(install), "zeta", "description: last");
+  skill(projectSkillsDir(ws), "alpha", "name: alpha-one\ndescription: first");
   const { skills, problems } = listSkills(install, ws);
   assert.deepEqual(skills.map((s) => [s.name, s.source, s.description]), [
-    ["alfa-uno", "progetto", "prima"],
-    ["zeta", "installazione", "ultima"],
+    ["alpha-one", "project", "first"],
+    ["zeta", "installation", "last"],
   ]);
   assert.deepEqual(problems, []);
 });
 
-test("listSkills: a parità di nome vince il progetto", () => {
+test("listSkills: on a name clash the project wins", () => {
   const install = tempDir();
   const ws = tempDir();
-  skill(installSkillsDir(install), "demo", "description: dall'installazione");
-  skill(projectSkillsDir(ws), "demo", "description: dal progetto");
+  skill(installSkillsDir(install), "demo", "description: from install");
+  skill(projectSkillsDir(ws), "demo", "description: from project");
   const { skills } = listSkills(install, ws);
   assert.equal(skills.length, 1);
-  assert.deepEqual([skills[0].source, skills[0].description], ["progetto", "dal progetto"]);
+  assert.deepEqual([skills[0].source, skills[0].description], ["project", "from project"]);
 });
 
-test("listSkills: nome non valido, description mancante o duplicato sono segnalati, non fatali", () => {
+test("listSkills: invalid name, missing description or duplicate are reported, not fatal", () => {
   const ws = tempDir();
   const dir = projectSkillsDir(ws);
-  skill(dir, "ok", "description: va bene");
-  skill(dir, "Maiuscola", "description: nome sbagliato");
-  skill(dir, "senza-desc", "name: senza-desc");
-  skill(dir, "vuota", "description:   ");
-  skill(dir, "altra", "name: ok\ndescription: stesso nome");
+  skill(dir, "ok", "description: fine");
+  skill(dir, "Uppercase", "description: wrong name");
+  skill(dir, "no-desc", "name: no-desc");
+  skill(dir, "empty", "description:   ");
+  skill(dir, "other", "name: ok\ndescription: same name");
   const { skills, problems } = listSkills(tempDir(), ws);
   assert.deepEqual(skills.map((s) => s.name), ["ok"]);
   assert.equal(problems.length, 4);
-  assert.ok(problems.some((p) => p.includes("Maiuscola") && p.includes("nome non valido")));
-  assert.ok(problems.some((p) => p.includes("senza-desc") && p.includes("description")));
-  assert.ok(problems.some((p) => p.includes("vuota")));
-  assert.ok(problems.some((p) => p.includes("duplicato")));
+  assert.ok(problems.some((p) => p.includes("Uppercase") && p.includes("invalid name")));
+  assert.ok(problems.some((p) => p.includes("no-desc") && p.includes("description")));
+  assert.ok(problems.some((p) => p.includes("empty")));
+  assert.ok(problems.some((p) => p.includes("duplicate")));
 });
 
-test("listSkills: cartelle senza SKILL.md, file sciolti, symlink e SKILL.md-symlink non contano", () => {
+test("listSkills: folders without SKILL.md, loose files, symlinks and SKILL.md symlinks do not count", () => {
   const ws = tempDir();
   const dir = projectSkillsDir(ws);
-  fs.mkdirSync(path.join(dir, "vuota"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "empty"), { recursive: true });
   put(path.join(dir, "file.md"), "x");
   const outside = tempDir();
-  skill(outside, "esterna", "description: fuori");
-  fs.symlinkSync(path.join(outside, "esterna"), path.join(dir, "link-cartella"));
+  skill(outside, "external", "description: outside");
+  fs.symlinkSync(path.join(outside, "external"), path.join(dir, "link-folder"));
   fs.mkdirSync(path.join(dir, "link-file"));
-  fs.symlinkSync(path.join(outside, "esterna", "SKILL.md"), path.join(dir, "link-file", "SKILL.md"));
+  fs.symlinkSync(path.join(outside, "external", "SKILL.md"), path.join(dir, "link-file", "SKILL.md"));
   assert.deepEqual(listSkills(tempDir(), ws), { skills: [], problems: [] });
 });
 
-test("listSkills: una skill nuova vale subito, senza riavvio", () => {
+test("listSkills: a new skill applies immediately, without restart", () => {
   const ws = tempDir();
   assert.equal(listSkills(tempDir(), ws).skills.length, 0);
-  skill(projectSkillsDir(ws), "nuova", "description: appena creata");
+  skill(projectSkillsDir(ws), "new", "description: just created");
   assert.equal(listSkills(tempDir(), ws).skills.length, 1);
 });
 
-test("listSkills: oltre il tetto restano tutte caricabili ma nel prompt solo le prime", () => {
+test("listSkills: past the cap all stay loadable but only the first go in the prompt", () => {
   const ws = tempDir();
   for (let i = 0; i < MAX_SKILLS + 3; i++) skill(projectSkillsDir(ws), `s${String(i).padStart(3, "0")}`, "description: d");
   const { skills, problems } = listSkills(tempDir(), ws);
@@ -120,63 +120,63 @@ test("listSkills: oltre il tetto restano tutte caricabili ma nel prompt solo le 
   assert.doesNotThrow(() => loadSkill(tempDir(), ws, `s${String(MAX_SKILLS + 2).padStart(3, "0")}`));
 });
 
-test("skillsPromptSection: vuota senza skill; con skill nome, descrizione su una riga, tagliata", () => {
+test("skillsPromptSection: empty without skills; with skills name, description on one line, cut", () => {
   assert.equal(skillsPromptSection([]), "");
   const long = "x".repeat(MAX_DESCRIPTION_CHARS + 50);
   const section = skillsPromptSection([
-    { name: "a", description: "una\nsu  più righe", source: "progetto", dir: "/d", file: "/d/SKILL.md" },
-    { name: "b", description: long, source: "progetto", dir: "/d", file: "/d/SKILL.md" },
+    { name: "a", description: "one\non  several lines", source: "project", dir: "/d", file: "/d/SKILL.md" },
+    { name: "b", description: long, source: "project", dir: "/d", file: "/d/SKILL.md" },
   ]);
-  assert.ok(section.startsWith("# Skill disponibili") && section.includes("skill_load"));
-  assert.ok(section.includes("- a: una su più righe"));
+  assert.ok(section.startsWith("# Available skills") && section.includes("skill_load"));
+  assert.ok(section.includes("- a: one on several lines"));
   assert.ok(section.includes(`- b: ${"x".repeat(MAX_DESCRIPTION_CHARS)}…`) && !section.includes("x".repeat(MAX_DESCRIPTION_CHARS + 1)));
 });
 
-test("loadSkill: corpo senza frontmatter, cartella e file di supporto (non SKILL.md)", () => {
+test("loadSkill: body without frontmatter, folder and support files (not SKILL.md)", () => {
   const ws = tempDir();
   const dir = projectSkillsDir(ws);
-  skill(dir, "demo", "description: d", "Passo 1\nPasso 2");
+  skill(dir, "demo", "description: d", "Step 1\nStep 2");
   put(path.join(dir, "demo", "extra.md"), "x");
   put(path.join(dir, "demo", "scripts", "run.sh"), "x");
   const loaded = loadSkill(tempDir(), ws, "demo");
-  assert.equal(loaded.body, "Passo 1\nPasso 2");
+  assert.equal(loaded.body, "Step 1\nStep 2");
   assert.equal(loaded.skill.dir, path.join(dir, "demo"));
   assert.deepEqual(loaded.support, ["extra.md", "scripts/run.sh"]);
 });
 
-test("loadSkill: skill sconosciuta elenca le disponibili; senza skill lo dice", () => {
+test("loadSkill: unknown skill lists the available ones; without skills it says so", () => {
   const ws = tempDir();
-  assert.throws(() => loadSkill(tempDir(), ws, "x"), /Non ci sono skill disponibili/);
-  skill(projectSkillsDir(ws), "uno", "description: d");
-  skill(projectSkillsDir(ws), "due", "description: d");
-  assert.throws(() => loadSkill(tempDir(), ws, "tre"), /Skill sconosciuta: "tre"\. Disponibili: due, uno/);
-  assert.doesNotThrow(() => loadSkill(tempDir(), ws, "  uno  "), "spazi attorno al nome ignorati");
+  assert.throws(() => loadSkill(tempDir(), ws, "x"), /No skills are available/);
+  skill(projectSkillsDir(ws), "one", "description: d");
+  skill(projectSkillsDir(ws), "two", "description: d");
+  assert.throws(() => loadSkill(tempDir(), ws, "three"), /Unknown skill: "three"\. Available: one, two/);
+  assert.doesNotThrow(() => loadSkill(tempDir(), ws, "  one  "), "spaces around the name ignored");
 });
 
-test("loadSkill: corpo lungo troncato, corpo vuoto segnalato", () => {
+test("loadSkill: long body truncated, empty body flagged", () => {
   const ws = tempDir();
-  skill(projectSkillsDir(ws), "lunga", "description: d", "a".repeat(MAX_BODY_CHARS + 100));
-  assert.equal(loadSkill(tempDir(), ws, "lunga").body, "a".repeat(MAX_BODY_CHARS) + `\n${TRUNCATED_MARK}`);
-  skill(projectSkillsDir(ws), "vuota", "description: d", "");
-  assert.equal(loadSkill(tempDir(), ws, "vuota").body, "(la skill non ha istruzioni)");
+  skill(projectSkillsDir(ws), "long", "description: d", "a".repeat(MAX_BODY_CHARS + 100));
+  assert.equal(loadSkill(tempDir(), ws, "long").body, "a".repeat(MAX_BODY_CHARS) + `\n${TRUNCATED_MARK}`);
+  skill(projectSkillsDir(ws), "empty", "description: d", "");
+  assert.equal(loadSkill(tempDir(), ws, "empty").body, "(the skill has no instructions)");
 });
 
-test("loadSkill: i file di supporto sono limitati e i symlink esclusi", () => {
+test("loadSkill: support files are capped and symlinks excluded", () => {
   const ws = tempDir();
   const dir = projectSkillsDir(ws);
-  skill(dir, "grande", "description: d");
-  for (let i = 0; i < MAX_SUPPORT_FILES + 10; i++) put(path.join(dir, "grande", `f${String(i).padStart(3, "0")}.txt`), "x");
-  fs.symlinkSync("/etc/hostname", path.join(dir, "grande", "link.txt"));
-  const { support } = loadSkill(tempDir(), ws, "grande");
+  skill(dir, "big", "description: d");
+  for (let i = 0; i < MAX_SUPPORT_FILES + 10; i++) put(path.join(dir, "big", `f${String(i).padStart(3, "0")}.txt`), "x");
+  fs.symlinkSync("/etc/hostname", path.join(dir, "big", "link.txt"));
+  const { support } = loadSkill(tempDir(), ws, "big");
   assert.equal(support.length, MAX_SUPPORT_FILES);
   assert.ok(!support.includes("link.txt"));
 });
 
-test("loadSkill: i file di supporto si cercano solo fino a tre livelli", () => {
+test("loadSkill: support files are searched only up to three levels", () => {
   const ws = tempDir();
   const dir = projectSkillsDir(ws);
-  skill(dir, "fondo", "description: d");
-  put(path.join(dir, "fondo", "a", "b", "tre.txt"), "x");
-  put(path.join(dir, "fondo", "a", "b", "c", "quattro.txt"), "x");
-  assert.deepEqual(loadSkill(tempDir(), ws, "fondo").support, ["a/b/tre.txt"]);
+  skill(dir, "deep", "description: d");
+  put(path.join(dir, "deep", "a", "b", "three.txt"), "x");
+  put(path.join(dir, "deep", "a", "b", "c", "four.txt"), "x");
+  assert.deepEqual(loadSkill(tempDir(), ws, "deep").support, ["a/b/three.txt"]);
 });

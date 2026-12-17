@@ -12,9 +12,9 @@ export default defineTool({
   },
   exec: async ({ id }) => {
     const target = getSubAgent(id);
-    if (!target) throw new Error(`L'agente "${id}" non esiste`);
-    if (!isActive(target)) return `L'agente "${id}" era già terminato (${target.status})`;
+    if (!target) throw new Error(`Agent "${id}" does not exist`);
+    if (!isActive(target)) return `Agent "${id}" had already ended (${target.status})`;
     killSubAgent(id);
-    return `Agente "${id}" fermato`;
+    return `Agent "${id}" stopped`;
   },
 });

@@ -4,9 +4,9 @@ import { defineTool } from "#tools/models.js";
 const MAX_OPTIONS = 3;
 
 const RESULTS: Record<Reply["via"], (text: string) => string> = {
-  user: (text) => `Risposta dell'utente: ${text}`,
-  recommended: (text) => `L'utente ha accettato la tua consigliata: ${text}`,
-  auto: (text) => `Accettata in automatico la tua consigliata: ${text}. L'utente vuole che tu prosegua così fino a fine turno, senza altre domande.`,
+  user: (text) => `User's answer: ${text}`,
+  recommended: (text) => `The user accepted your recommended answer: ${text}`,
+  auto: (text) => `Your recommended answer was accepted automatically: ${text}. The user wants you to carry on this way until the end of the turn, with no more questions.`,
 };
 
 export default defineTool({
@@ -27,8 +27,8 @@ export default defineTool({
   },
   exec: async ({ text, recommended, reason, options }, { agentId, signal }) => {
     const clean = (value: unknown) => (typeof value === "string" ? value.trim() : "");
-    if (!clean(text)) throw new Error("Testo della domanda mancante");
-    if (!clean(recommended)) throw new Error('Manca "recommended": richiama question indicando la risposta che consigli');
+    if (!clean(text)) throw new Error("Missing question text");
+    if (!clean(recommended)) throw new Error('Missing "recommended": call question again with the answer you recommend');
 
     const others = Array.isArray(options) ? options.map(clean).filter((o) => o && o !== clean(recommended)) : [];
     const reply = await askQuestion(

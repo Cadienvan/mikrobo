@@ -12,11 +12,11 @@ export type ScheduleRequest = { cadence: string; prompt: string; autoDestroy: bo
 
 const ELAPSED_MS: Partial<Record<Unit, number>> = { s: 1000, m: 60_000, h: 3_600_000 };
 const DAY_MS = 86_400_000;
-const CRON_SEARCH_DAYS = 9 * 366; // un 29 febbraio può distare 8 anni
+const CRON_SEARCH_DAYS = 9 * 366; // a February 29 can be 8 years away
 
-export const CADENCE_HELP = "Usa una durata (`30s`, `5m`, `3h`, `4d`, `5w`, `2mo`, `1y`), un orario (`15:00`), una data (`2026-12-24 15:00`) o un cron a 5 campi (`0 15 * * *`).";
+export const CADENCE_HELP = "Use a duration (`30s`, `5m`, `3h`, `4d`, `5w`, `2mo`, `1y`), a time (`15:00`), a date (`2026-12-24 15:00`) or a 5-field cron (`0 15 * * *`).";
 
-const invalid = (text: string) => new Error(`Cadenza non valida: ${text || "(mancante)"}. ${CADENCE_HELP}`);
+const invalid = (text: string) => new Error(`Invalid cadence: ${text || "(missing)"}. ${CADENCE_HELP}`);
 
 const CRON_START = /^[\d*,\/-]+(?:[ \t]+[\d*,\/-]+){4}(?=\s|$)/;
 const DATE_START = /^\d{4}-\d{2}-\d{2}[ \t]+\d{1,2}:\d{2}(?=\s|$)/;
@@ -26,13 +26,13 @@ function takeCadence(text: string): { cadence: string; rest: string } {
   const cron = text.match(CRON_START)?.[0];
   if (cron) {
     const sixth = text.slice(cron.length).match(/^[ \t]+([\d*,\/-]+)(?=\s|$)/)?.[1];
-    if (sixth?.includes("*")) throw new Error("I cron hanno 5 campi (minuti ore giorno mese giorno-settimana): i secondi non sono supportati.");
+    if (sixth?.includes("*")) throw new Error("Cron has 5 fields (minute hour day month weekday): seconds are not supported.");
   }
   const cadence = cron ?? text.match(DATE_START)?.[0] ?? text.match(/^\S*/)![0];
   return { cadence, rest: text.slice(cadence.length) };
 }
 
-// Le opzioni valgono solo accanto alla cadenza: più avanti sono testo del prompt.
+// Flags count only next to the cadence: further on they are prompt text.
 export function splitRequest(raw: string): ScheduleRequest {
   let rest = raw.trim();
   const flags = new Set<string>();
@@ -60,7 +60,7 @@ const once = (at: number): Cadence => ({ kind: "once", at, text: formatLocal(at)
 
 function parseTime(text: string, now: number): Cadence {
   const [hour, minute] = text.split(":").map(Number);
-  if (hour > 23 || minute > 59) throw new Error(`Orario non valido: ${text}.`);
+  if (hour > 23 || minute > 59) throw new Error(`Invalid time: ${text}.`);
   const today = new Date(now);
   const at = (offset: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset, hour, minute).getTime();
   return once(at(0) > now ? at(0) : at(1));
@@ -71,8 +71,8 @@ function parseDate(text: string, now: number): Cadence {
   const date = new Date(year, month - 1, day, hour, minute);
   const same =
     date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day && date.getHours() === hour && date.getMinutes() === minute;
-  if (!same) throw new Error(`Data inesistente: ${text}.`);
-  if (date.getTime() <= now) throw new Error(`La data è già passata: ${text}.`);
+  if (!same) throw new Error(`Nonexistent date: ${text}.`);
+  if (date.getTime() <= now) throw new Error(`The date has already passed: ${text}.`);
   return once(date.getTime());
 }
 
@@ -80,13 +80,13 @@ function parseField(field: string, name: string, min: number, max: number): numb
   const values = new Set<number>();
   for (const part of field.split(",")) {
     const match = part.match(/^(?:(\*)|(\d+)(?:-(\d+))?)(?:\/(\d+))?$/);
-    if (!match) throw new Error(`Cron non valido: "${part}" nel campo ${name}.`);
+    if (!match) throw new Error(`Invalid cron: "${part}" in the ${name} field.`);
     const [, star, first, last, step] = match;
-    if (step !== undefined && !star && last === undefined) throw new Error(`Cron non valido: "${part}" nel campo ${name}, il passo richiede * o un intervallo.`);
+    if (step !== undefined && !star && last === undefined) throw new Error(`Invalid cron: "${part}" in the ${name} field, a step requires * or a range.`);
     const from = star ? min : Number(first);
     const to = star ? max : Number(last ?? first);
     const by = Number(step ?? 1);
-    if (from < min || to > max || from > to || by === 0) throw new Error(`Cron non valido: "${part}" nel campo ${name} (valori ammessi ${min}-${max}).`);
+    if (from < min || to > max || from > to || by === 0) throw new Error(`Invalid cron: "${part}" in the ${name} field (allowed values ${min}-${max}).`);
     for (let value = from; value <= to; value += by) values.add(value);
   }
   return [...values].sort((a, b) => a - b);
@@ -99,16 +99,16 @@ function parseCron(text: string, now: number): Cadence {
     kind: "cron",
     text: parts.join(" "),
     fields: {
-      minutes: parseField(minute, "minuti", 0, 59),
-      hours: parseField(hour, "ore", 0, 23),
-      days: parseField(day, "giorno", 1, 31),
-      months: parseField(month, "mese", 1, 12),
-      weekdays: [...new Set(parseField(weekday, "giorno della settimana", 0, 7).map((d) => d % 7))],
-      // Regola di cron: se giorno del mese e della settimana sono entrambi ristretti, ne basta uno.
+      minutes: parseField(minute, "minute", 0, 59),
+      hours: parseField(hour, "hour", 0, 23),
+      days: parseField(day, "day", 1, 31),
+      months: parseField(month, "month", 1, 12),
+      weekdays: [...new Set(parseField(weekday, "weekday", 0, 7).map((d) => d % 7))],
+      // Cron rule: if both day of month and day of week are restricted, either one is enough.
       eitherDay: !day.startsWith("*") && !weekday.startsWith("*"),
     },
   };
-  if (nextCron(cadence.fields, now) === null) throw new Error(`Questo cron non scatta mai: ${cadence.text}.`);
+  if (nextCron(cadence.fields, now) === null) throw new Error(`This cron never fires: ${cadence.text}.`);
   return cadence;
 }
 
@@ -133,7 +133,7 @@ function nextCron({ minutes, hours, days, months, weekdays, eitherDay }: CronFie
   return null;
 }
 
-// Sempre a partire dall'origine: 31 gennaio + 1 mese è il 28 febbraio, + 2 mesi è di nuovo il 31 marzo.
+// Always counted from the anchor: January 31 + 1 month is February 28, + 2 months is March 31 again.
 function addCalendar(anchor: number, count: number, unit: Unit): number {
   const d = new Date(anchor);
   const time = [d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds()] as const;
@@ -163,22 +163,22 @@ export function parseCadence(input: string, now: number): Cadence {
   if (duration) {
     const every = Number(duration[1]);
     const unit = duration[2] as Unit;
-    if (every === 0) throw new Error("La durata deve essere maggiore di zero.");
-    if (Number.isNaN(new Date(nextInterval(every, unit, now, now)).getTime())) throw new Error(`Durata troppo lunga: ${text}.`);
+    if (every === 0) throw new Error("The duration must be greater than zero.");
+    if (Number.isNaN(new Date(nextInterval(every, unit, now, now)).getTime())) throw new Error(`Duration too long: ${text}.`);
     return { kind: "interval", text: `${every}${unit}`, every, unit };
   }
   if (/^\d{1,2}:\d{2}$/.test(text)) return parseTime(text, now);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) throw new Error(`Manca l'orario: ${text} 15:00.`);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) throw new Error(`Missing time: ${text} 15:00.`);
   if (text.match(DATE_START)?.[0] === text) return parseDate(text, now);
   if (text.match(CRON_START)?.[0] === text) return parseCron(text, now);
   throw invalid(text);
 }
 
-// Strettamente dopo `now`. Le cadenze ricorrenti contano dall'origine, così non si spostano a ogni esecuzione.
+// Strictly after `now`. Recurring cadences count from the anchor, so they do not drift with each run.
 export function nextRun(cadence: Cadence, anchor: number, now: number): number {
   if (cadence.kind === "once") return cadence.at;
   if (cadence.kind === "interval") return nextInterval(cadence.every, cadence.unit, anchor, now);
   const next = nextCron(cadence.fields, now);
-  if (next === null) throw new Error(`Questo cron non scatta mai: ${cadence.text}.`);
+  if (next === null) throw new Error(`This cron never fires: ${cadence.text}.`);
   return next;
 }

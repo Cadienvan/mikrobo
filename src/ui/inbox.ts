@@ -1,7 +1,7 @@
 import { current } from "../conversation.js";
 import { stateChanged } from "../hub.js";
 
-// Messaggi scritti nella pagina web: il loop della conversazione li legge come input, e solo allora entrano nella sessione.
+// Messages typed in the web page: the conversation loop reads them as input, and only then do they enter the session.
 export function pushWebInput(text: string): void {
   const conversation = current();
   conversation.webInputs.push(text);

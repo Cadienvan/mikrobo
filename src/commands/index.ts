@@ -28,7 +28,7 @@ register(mcpCommand);
 register(rulesCommand);
 register({
   name: "help",
-  description: "Elenca i comandi",
+  description: "List the commands",
   async run() {
     return Object.values(commands)
       .map((c) => [`- \`${c.usage ?? "/" + c.name}\`: ${c.description}`, ...(c.details ?? []).map((d) => `  - ${d}`)].join("\n"))
@@ -36,7 +36,7 @@ register({
   },
 });
 
-// Gli argomenti restano come scritti: il prompt di /schedule può avere più righe.
+// Arguments are kept as written: the /schedule prompt can span multiple lines.
 function parseInput(input: string): { head: string; args: string } {
   const [, head, args] = input.match(/^\/\s*(\S*)\s*([\s\S]*)$/)!;
   return { head, args: args.trimEnd() };
@@ -54,15 +54,15 @@ export async function runEphemeral(input: string, ctx: CommandContext): Promise<
   }
 }
 
-// Restituisce null se l'input non è un comando.
+// Returns null if the input is not a command.
 export async function runCommand(input: string, ctx: CommandContext): Promise<string | null> {
   if (!input.startsWith("/")) return null;
   const { head, args } = parseInput(input);
   const command = commands[head];
-  if (!command) return `Comando sconosciuto: /${head}. Usa \`/help\`.`;
+  if (!command) return `Unknown command: /${head}. Use \`/help\`.`;
   try {
     return await command.run(args, ctx);
   } catch (err: any) {
-    return `Errore in /${head}: ${err.message}`;
+    return `Error in /${head}: ${err.message}`;
   }
 }

@@ -38,7 +38,7 @@ async function fire(schedule: Schedule): Promise<void> {
   await schedules.attachSession(id, run.n, run.session!);
 }
 
-// Il risultato si fissa una volta sola: se la scrittura fallisce, il tick successivo riprova con lo stesso.
+// The result is fixed only once: if the write fails, the next tick retries with the same one.
 function resultOf({ conversation, state, session }: LiveRun): Result | undefined {
   if (!conversation || !state) return undefined;
   const abandoned = conversation.closed || conversation.scheduled !== state;
@@ -76,7 +76,7 @@ async function tick(report: (err: any) => void): Promise<void> {
   for (const schedule of await schedules.claimDue(WORKSPACE, isTabBusy)) await fire(schedule).catch(report);
 }
 
-// Un solo timer che confronta gli orari salvati: setTimeout non regge attese oltre i 24 giorni.
+// A single timer that checks the saved times: setTimeout cannot handle waits beyond 24 days.
 export function startScheduler(): void {
   let ticking = false;
   let lastError = "";

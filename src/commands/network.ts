@@ -3,20 +3,20 @@ import { Command } from "./models.js";
 
 export const network: Command = {
   name: "network",
-  description: "Attiva o disattiva la rete per i comandi eseguiti nella sandbox (solo per questa sessione)",
+  description: "Turn network access on or off for commands run in the sandbox (this session only)",
   usage: "/network [on|off]",
   details: [
-    "`/network`: mostra lo stato attuale",
-    "`/network on|off`: vale per bash e run_code, di tutti gli agenti, fino alla chiusura di MIKROBO",
-    "non riguarda web_fetch, che chiede l'approvazione per dominio, né i modelli cloud",
+    "`/network`: shows the current state",
+    "`/network on|off`: applies to bash and run_code, for all agents, until MIKROBO exits",
+    "does not affect web_fetch, which asks for approval per domain, nor cloud models",
   ],
   async run(args) {
     const arg = args.trim();
     if (arg === "on" || arg === "off") {
       setNetwork(arg === "on");
-      return `Rete ${arg === "on" ? "ATTIVA" : "disattivata"} per i comandi in sandbox.`;
+      return `Network ${arg === "on" ? "ON" : "off"} for sandbox commands.`;
     }
-    if (arg) return "Usa `/network on` oppure `/network off`.";
-    return `Rete per i comandi in sandbox: ${isNetworkOn() ? "ATTIVA" : "disattivata"}.`;
+    if (arg) return "Use `/network on` or `/network off`.";
+    return `Network for sandbox commands: ${isNetworkOn() ? "ON" : "off"}.`;
   },
 };

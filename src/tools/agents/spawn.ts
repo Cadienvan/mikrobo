@@ -11,20 +11,20 @@ type Resolved = { model: string; effort?: Effort; tier?: Tier; note?: string } |
 async function resolveModel(tier?: string, model?: string): Promise<Resolved> {
   const catalog = await listCatalog();
 
-  if (tier && !TIERS.includes(tier as Tier)) return { error: `Tier sconosciuto: ${tier}. Valori: ${TIERS.join(", ")}` };
+  if (tier && !TIERS.includes(tier as Tier)) return { error: `Unknown tier: ${tier}. Values: ${TIERS.join(", ")}` };
   const configured = tier ? loadConfig().models[tier as Tier] : undefined;
 
   if (model) {
     const issue = modelIssue(catalog, model);
     return issue
-      ? { error: `Modello non utilizzabile (${issue}): ${model}. Disponibili: ${usableNames(catalog).join(", ")}` }
+      ? { error: `Model not usable (${issue}): ${model}. Available: ${usableNames(catalog).join(", ")}` }
       : { model, effort: configured?.effort };
   }
   const base = { effort: configured?.effort, tier: tier as Tier | undefined };
   if (!configured?.model) return { ...base, model: getModel() };
   const issue = modelIssue(catalog, configured.model);
   if (!issue) return { ...base, model: configured.model };
-  return { ...base, model: getModel(), note: `il modello del tier ${tier}, ${configured.model}, non è utilizzabile (${issue}): usato quello della tab` };
+  return { ...base, model: getModel(), note: `the model of tier ${tier}, ${configured.model}, is not usable (${issue}): used the tab's model instead` };
 }
 
 export default defineTool({
@@ -51,6 +51,6 @@ export default defineTool({
     const info = registerSubAgent({ prompt, model: resolved.model, effort: resolved.effort, tier: resolved.tier });
     await initMailboxes(info.id);
     void runSubAgent(info);
-    return `Sub-agent ${info.id} avviato con modello ${resolved.model}${resolved.effort ? ` (effort: ${resolved.effort})` : ""}${resolved.note ? `. Attenzione: ${resolved.note}` : ""}`;
+    return `Sub-agent ${info.id} started with model ${resolved.model}${resolved.effort ? ` (effort: ${resolved.effort})` : ""}${resolved.note ? `. Warning: ${resolved.note}` : ""}`;
   },
 });

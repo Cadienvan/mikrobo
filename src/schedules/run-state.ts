@@ -3,7 +3,7 @@ import { SubAgentInfo, isActive } from "../agents/registry.js";
 import type { Conversation, ScheduledRun } from "../conversation.js";
 import type { Outcome } from "./store.js";
 
-// Un sub-agent risulta concluso prima che il suo risultato arrivi a main: finché c'è un messaggio non letto il lavoro continua.
+// A sub-agent shows as finished before its result reaches main: while there is an unread message the work goes on.
 export const isWorking = (agent: SubAgentInfo): boolean => isActive(agent) || agent.unread > 0;
 
 export const isIdle = (c: Conversation): boolean =>
@@ -21,7 +21,7 @@ export const isWorkDone = (c: Conversation, { outcome, awaited }: ScheduledRun):
   !c.backlog.length &&
   ![...c.agents.values()].some((agent) => isWorking(agent) && (awaited?.has(agent.id) ?? true));
 
-// Il primo input è il prompt dello schedule, i successivi sono dell'utente che prosegue la chat.
+// The first input is the schedule's prompt; later ones come from the user continuing the chat.
 export function noteInput({ scheduled, agents }: Conversation): void {
   if (!scheduled) return;
   if (scheduled.started) scheduled.awaited ??= new Set([...agents.values()].filter(isWorking).map((a) => a.id));
@@ -32,8 +32,8 @@ export function noteDelivery({ scheduled }: Conversation, messages: AgentMessage
   if (scheduled && messages.some((m) => scheduled.awaited?.has(m.from) ?? true)) scheduled.delivered = true;
 }
 
-// Da chiamare a turno già chiuso. Se l'utente prosegue la chat, contano solo i turni che elaborano i risultati attesi dallo schedule,
-// e con loro gli agenti avviati in quei turni.
+// Call once the turn has closed. If the user continues the chat, only the turns that process the results the schedule awaits count,
+// along with the agents started in those turns.
 export function noteTurnEnd(conversation: Conversation, agentsBefore: Set<string>, outcome: Outcome, text: string): void {
   const { scheduled, agents, closed } = conversation;
   if (!scheduled || (scheduled.awaited && !scheduled.delivered)) return;

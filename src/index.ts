@@ -19,7 +19,7 @@ import { startUi } from "./ui/server.js";
 
 const WORKSPACE = process.cwd();
 
-// Aspetta un messaggio scritto nella pagina web oppure un messaggio da un sub-agent, il primo che arriva.
+// Waits for a message typed in the web page or a message from a sub-agent, whichever comes first.
 function waitForInputOrAgents(conversation: Conversation): Promise<{ input?: string; received: Message[] }> {
   const queued = conversation.webInputs.shift();
   if (queued !== undefined || conversation.backlog.length || conversation.closed) {
@@ -54,7 +54,7 @@ function waitForInputOrAgents(conversation: Conversation): Promise<{ input?: str
   });
 }
 
-// La sessione ricorda il modello e l'effort dell'ultimo turno, per ripristinarli con /session.
+// The session remembers the last turn's model and effort, to restore them with /session.
 function recordConfig(conversation: Conversation): void {
   const config = { model: conversation.model, effort: conversation.effort ?? null };
   const key = JSON.stringify(config);
@@ -69,7 +69,7 @@ async function readAgentMessages(conversation: Conversation): Promise<Message[]>
   return messages.map(toConversationMessage);
 }
 
-// Il loop di una tab: ogni conversazione ne ha uno, e tutto ciò che parte da qui (emit, agenti, approvazioni) le appartiene.
+// A tab's loop: each conversation has one, and everything started from here (emit, agents, approvals) belongs to it.
 async function runLoop(conversation: Conversation): Promise<void> {
   await runIn(conversation, async () => {
     while (!conversation.closed) {
@@ -112,11 +112,11 @@ async function runLoop(conversation: Conversation): Promise<void> {
           },
         });
         ended = [turn.signal.aborted ? "stopped" : hitLimit ? "limit" : "ok", finalText];
-        if (turn.signal.aborted) emit(MAIN_AGENT_ID, "command", "Turno interrotto.");
-        if (hitLimit) emit(MAIN_AGENT_ID, "command", "Raggiunto il limite massimo di step consecutivi.");
+        if (turn.signal.aborted) emit(MAIN_AGENT_ID, "command", "Turn stopped.");
+        if (hitLimit) emit(MAIN_AGENT_ID, "command", "Reached the maximum number of consecutive steps.");
       } catch (err: any) {
         ended = ["error", err.message];
-        emit(MAIN_AGENT_ID, "command", `Errore: ${err.message}`);
+        emit(MAIN_AGENT_ID, "command", `Error: ${err.message}`);
       } finally {
         conversation.turn = null;
         noteTurnEnd(conversation, agentsBefore, ...ended);
@@ -132,9 +132,9 @@ async function main() {
   const uiUrl = await startUi();
   startScheduler();
   const issue = modelIssue(await listCatalog().catch(() => [{ name: DEFAULT_MODEL }]), DEFAULT_MODEL);
-  if (issue) console.warn(`Attenzione: il modello predefinito ${DEFAULT_MODEL} non è utilizzabile (${issue}). Cambialo dalla pagina o con OLLAMA_MODEL.`);
-  console.log(`MIKROBO (${DEFAULT_MODEL}) attivo in: ${WORKSPACE}`);
-  console.log(`Apri nel browser: ${uiUrl}`);
+  if (issue) console.warn(`Warning: the default model ${DEFAULT_MODEL} is not usable (${issue}). Change it from the page or with OLLAMA_MODEL.`);
+  console.log(`MIKROBO (${DEFAULT_MODEL}) running in: ${WORKSPACE}`);
+  console.log(`Open in your browser: ${uiUrl}`);
 }
 
 main();

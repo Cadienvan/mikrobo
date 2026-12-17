@@ -23,70 +23,70 @@ const setup = (install?: unknown, project?: unknown) => {
 };
 const names = (scan: { servers: { name: string }[] }) => scan.servers.map((s) => s.name);
 
-test("nessun file: nessun server e nessun problema", () => {
+test("no file: no servers and no problems", () => {
   const { installFile, ws } = setup();
   assert.deepEqual(loadMcpConfig(installFile, ws), { servers: [], problems: [] });
 });
 
-test("una voce valida: valori di default per args ed env, command ripulito", () => {
+test("a valid entry: defaults for args and env, command trimmed", () => {
   const { installFile, ws } = setup({ mcpServers: { files: { command: "  npx  " } } });
   const scan = loadMcpConfig(installFile, ws);
-  assert.deepEqual(scan.servers, [{ name: "files", source: "installazione", command: "npx", args: [], env: {} }]);
+  assert.deepEqual(scan.servers, [{ name: "files", source: "installation", command: "npx", args: [], env: {} }]);
   assert.deepEqual(scan.problems, []);
 });
 
-test("args ed env vengono letti; type stdio è ammesso", () => {
+test("args and env are read; type stdio is allowed", () => {
   const { installFile, ws } = setup(undefined, { mcpServers: { s: { type: "stdio", command: "x", args: ["-y", "pkg"], env: { K: "v" } } } });
   const [server] = loadMcpConfig(installFile, ws).servers;
-  assert.deepEqual([server.source, server.args, server.env], ["progetto", ["-y", "pkg"], { K: "v" }]);
+  assert.deepEqual([server.source, server.args, server.env], ["project", ["-y", "pkg"], { K: "v" }]);
 });
 
-test("installazione e progetto si fondono: il progetto vince per nome, il resto resta", () => {
+test("install and project merge: the project wins by name, the rest stays", () => {
   const { installFile, ws } = setup(
-    { mcpServers: { a: { command: "da-installazione" }, b: { command: "solo-installazione" } } },
-    { mcpServers: { a: { command: "da-progetto" }, c: { command: "solo-progetto" } } },
+    { mcpServers: { a: { command: "from-install" }, b: { command: "install-only" } } },
+    { mcpServers: { a: { command: "from-project" }, c: { command: "project-only" } } },
   );
   const scan = loadMcpConfig(installFile, ws);
   assert.deepEqual(scan.servers.map((s) => [s.name, s.command, s.source]), [
-    ["a", "da-progetto", "progetto"],
-    ["b", "solo-installazione", "installazione"],
-    ["c", "solo-progetto", "progetto"],
+    ["a", "from-project", "project"],
+    ["b", "install-only", "installation"],
+    ["c", "project-only", "project"],
   ]);
 });
 
-test("una voce di progetto non valida oscura quella dell'installazione con lo stesso nome", () => {
+test("an invalid project entry shadows the install entry with the same name", () => {
   const { installFile, ws } = setup({ mcpServers: { a: { command: "x" }, b: { command: "y" } } }, { mcpServers: { a: { command: 5 } } });
   const scan = loadMcpConfig(installFile, ws);
   assert.deepEqual(names(scan), ["b"]);
   assert.equal(scan.problems.length, 1);
-  assert.match(scan.problems[0], /\.mikrobo\/mcp\.json, server "a": manca command/);
+  assert.match(scan.problems[0], /\.mikrobo\/mcp\.json, server "a": missing command/);
 });
 
-test("gli errori di validazione sono per voce e non fermano le altre", () => {
+test("validation errors are per entry and do not stop the others", () => {
   const { installFile, ws } = setup({
     mcpServers: {
       ok: { command: "x" },
-      senzaCommand: {},
-      vuoto: { command: "   " },
-      argsNonLista: { command: "x", args: "-y" },
-      argsNonStringhe: { command: "x", args: ["a", 1] },
-      envNonOggetto: { command: "x", env: ["a"] },
-      envNonStringhe: { command: "x", env: { K: 1 } },
-      remoto: { url: "https://example.com/mcp" },
+      noCommand: {},
+      empty: { command: "   " },
+      argsNotList: { command: "x", args: "-y" },
+      argsNotStrings: { command: "x", args: ["a", 1] },
+      envNotObject: { command: "x", env: ["a"] },
+      envNotStrings: { command: "x", env: { K: 1 } },
+      remote: { url: "https://example.com/mcp" },
       http: { type: "http", command: "x" },
-      nonOggetto: "x",
+      notObject: "x",
     },
   });
   const scan = loadMcpConfig(installFile, ws);
   assert.deepEqual(names(scan), ["ok"]);
   const text = scan.problems.join("\n");
-  for (const fragment of ["manca command", "args deve essere", "env deve essere", "non sono supportati", 'trasporto "http" non supportato', "deve essere un oggetto"]) {
+  for (const fragment of ["missing command", "args must be", "env must be", "are not supported", 'transport "http" not supported', "must be an object"]) {
     assert.ok(text.includes(fragment), fragment);
   }
   assert.equal(scan.problems.length, 9);
 });
 
-test("nomi non validi: __, spazi, vuoto, troppo lungo; ammessi - e _ singoli", () => {
+test("invalid names: __, spaces, empty, too long; single - and _ allowed", () => {
   const { installFile, ws } = setup({
     mcpServers: {
       "a__b": { command: "x" },
@@ -94,75 +94,75 @@ test("nomi non validi: __, spazi, vuoto, troppo lungo; ammessi - e _ singoli", (
       "": { command: "x" },
       ["n".repeat(MAX_SERVER_NAME + 1)]: { command: "x" },
       "-a": { command: "x" },
-      "mio-server_2": { command: "x" },
+      "my-server_2": { command: "x" },
       [`${"n".repeat(MAX_SERVER_NAME)}`]: { command: "x" },
     },
   });
   const scan = loadMcpConfig(installFile, ws);
-  assert.deepEqual(names(scan), ["mio-server_2", "n".repeat(MAX_SERVER_NAME)].sort((a, b) => a.localeCompare(b)));
+  assert.deepEqual(names(scan), ["my-server_2", "n".repeat(MAX_SERVER_NAME)].sort((a, b) => a.localeCompare(b)));
   assert.equal(scan.problems.length, 5);
-  assert.ok(scan.problems.every((p) => p.includes("nome non valido")));
+  assert.ok(scan.problems.every((p) => p.includes("invalid name")));
 });
 
-test("JSON non valido o illeggibile: un problema per file, nessuna eccezione", () => {
-  const { installFile, ws } = setup("{ non json", "[1,2");
+test("invalid or unreadable JSON: one problem per file, no exception", () => {
+  const { installFile, ws } = setup("{ not json", "[1,2");
   const scan = loadMcpConfig(installFile, ws);
   assert.deepEqual(scan.servers, []);
   assert.equal(scan.problems.length, 2);
-  assert.match(scan.problems[0], /mikrobo\.config\.json: non è un JSON valido/);
-  assert.match(scan.problems[1], /\.mikrobo\/mcp\.json: non è un JSON valido/);
+  assert.match(scan.problems[0], /mikrobo\.config\.json: not valid JSON/);
+  assert.match(scan.problems[1], /\.mikrobo\/mcp\.json: not valid JSON/);
 
   const dir = setup();
-  fs.mkdirSync(projectMcpFile(dir.ws), { recursive: true }); // una cartella al posto del file
-  assert.match(loadMcpConfig(dir.installFile, dir.ws).problems[0], /file illeggibile/);
+  fs.mkdirSync(projectMcpFile(dir.ws), { recursive: true }); // a directory instead of the file
+  assert.match(loadMcpConfig(dir.installFile, dir.ws).problems[0], /unreadable file/);
 });
 
-test("mcpServers che non è un oggetto, o file con altra forma, danno un problema o niente", () => {
-  assert.match(loadMcpConfig(...Object.values(setup({ mcpServers: [] })) as [string, string]).problems[0], /mcpServers deve essere un oggetto/);
+test("mcpServers that is not an object, or a file of another shape, gives a problem or nothing", () => {
+  assert.match(loadMcpConfig(...Object.values(setup({ mcpServers: [] })) as [string, string]).problems[0], /mcpServers must be an object/);
   assert.deepEqual(loadMcpConfig(...Object.values(setup({ models: {} }, [1])) as [string, string]), { servers: [], problems: [] });
 });
 
-test("i valori di env non compaiono mai nei problemi", () => {
-  const { installFile, ws } = setup({ mcpServers: { s: { command: "x", env: { TOKEN: "SEGRETO-123", N: 5 } }, t: { command: 7, env: { TOKEN: "SEGRETO-123" } } } });
+test("env values never appear in problems", () => {
+  const { installFile, ws } = setup({ mcpServers: { s: { command: "x", env: { TOKEN: "SECRET-123", N: 5 } }, t: { command: 7, env: { TOKEN: "SECRET-123" } } } });
   const scan = loadMcpConfig(installFile, ws);
   assert.ok(scan.problems.length >= 2);
-  assert.ok(!scan.problems.join("\n").includes("SEGRETO-123"));
+  assert.ok(!scan.problems.join("\n").includes("SECRET-123"));
 });
 
-test("l'ordine dei server è per nome", () => {
+test("servers are ordered by name", () => {
   const { installFile, ws } = setup({ mcpServers: { zeta: { command: "x" }, alfa: { command: "x" }, Mu: { command: "x" } } });
   assert.deepEqual(names(loadMcpConfig(installFile, ws)), ["alfa", "Mu", "zeta"]);
 });
 
-test("loadConfig conserva mcpServers e il vecchio formato dei tier continua a funzionare", () => {
+test("loadConfig keeps mcpServers and the old tier format still works", () => {
   const file = path.join(tempDir(), "mikrobo.config.json");
-  put(file, { models: { high: "modello-vecchio", low: { model: "m", effort: "off" } }, mcpServers: { s: { command: "x" } } });
+  put(file, { models: { high: "old-model", low: { model: "m", effort: "off" } }, mcpServers: { s: { command: "x" } } });
   assert.deepEqual(loadConfig(file), {
-    models: { high: { model: "modello-vecchio" }, low: { model: "m", effort: "off" } },
+    models: { high: { model: "old-model" }, low: { model: "m", effort: "off" } },
     mcpServers: { s: { command: "x" } },
   });
 });
 
-test("loadConfig: mcpServers non oggetto scartato; file mancante o rotto restituisce la config vuota", () => {
+test("loadConfig: non-object mcpServers dropped; missing or broken file returns the empty config", () => {
   const dir = tempDir();
   assert.deepEqual(loadConfig(put(path.join(dir, "a.json"), { models: {}, mcpServers: [1] })), { models: {} });
-  assert.deepEqual(loadConfig(path.join(dir, "assente.json")), { models: {} });
-  assert.deepEqual(loadConfig(put(path.join(dir, "b.json"), "{ rotto")), { models: {} });
+  assert.deepEqual(loadConfig(path.join(dir, "missing.json")), { models: {} });
+  assert.deepEqual(loadConfig(put(path.join(dir, "b.json"), "{ broken")), { models: {} });
 });
 
-test("setTierConfig non cancella i server MCP dal file", () => {
+test("setTierConfig does not delete MCP servers from the file", () => {
   const file = path.join(tempDir(), "mikrobo.config.json");
   put(file, { models: { low: { model: "m" } }, mcpServers: { s: { command: "x", args: ["a"], env: { K: "v" } } } });
-  setTierConfig("high", { model: "grande", effort: "high" }, file);
+  setTierConfig("high", { model: "big", effort: "high" }, file);
   const written = JSON.parse(fs.readFileSync(file, "utf-8"));
   assert.deepEqual(written.mcpServers, { s: { command: "x", args: ["a"], env: { K: "v" } } });
-  assert.deepEqual(written.models, { low: { model: "m" }, high: { model: "grande", effort: "high" } });
+  assert.deepEqual(written.models, { low: { model: "m" }, high: { model: "big", effort: "high" } });
 });
 
-test("l'esempio di configurazione è valido: i tier si leggono e il server di esempio passa la validazione", () => {
+test("the example config is valid: tiers are read and the example server passes validation", () => {
   const example = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "mikrobo.config.example.json");
   const scan = loadMcpConfig(example, tempDir());
   assert.deepEqual(scan.problems, []);
-  assert.deepEqual(scan.servers.map((s) => [s.name, s.command]), [["esempio-sostituiscimi", "npx"]]);
+  assert.deepEqual(scan.servers.map((s) => [s.name, s.command]), [["example-replace-me", "npx"]]);
   assert.equal(loadConfig(example).models.high?.effort, "high");
 });

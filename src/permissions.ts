@@ -26,9 +26,9 @@ async function insideWorkspace(path: string, followFinal: boolean): Promise<{ in
   return { inside: isInside(root, real), root, real };
 }
 
-// Policy: scritture solo nel workspace (fuori, serve l'approvazione dell'utente); cancellazioni solo nel
-// workspace (fuori, negate senza appello); codice eseguibile solo dopo approvazione;
-// pagine web solo dopo approvazione del dominio, indipendentemente dalla rete dei comandi.
+// Policy: writes only in the workspace (outside, the user's approval is needed); deletions only in the
+// workspace (outside, denied with no appeal); executable code only after approval;
+// web pages only after the domain is approved, regardless of the commands' network setting.
 async function evaluate(request: PermissionRequest): Promise<Verdict> {
   switch (request.action) {
     case "write_file":
@@ -36,37 +36,37 @@ async function evaluate(request: PermissionRequest): Promise<Verdict> {
       const { inside, real } = await insideWorkspace(request.path, true);
       return inside
         ? { allow: true }
-        : { ask: true, title: `modificare un file fuori dalla cartella di lavoro`, detail: `${request.action}: ${real}`, allowAlways: false };
+        : { ask: true, title: `modify a file outside the workspace`, detail: `${request.action}: ${real}`, allowAlways: false };
     }
     case "delete_file": {
       const { inside, root } = await insideWorkspace(request.path, false);
-      return inside ? { allow: true } : { allow: false, reason: `"${request.path}" è fuori dalla cartella di lavoro (${root})` };
+      return inside ? { allow: true } : { allow: false, reason: `"${request.path}" is outside the workspace (${root})` };
     }
     case "run_code":
       return {
         ask: true,
-        title: "eseguire codice",
-        detail: `${[request.runner, request.target, ...request.args].join(" ")}\nrete: ${isNetworkOn() ? "ATTIVA" : "disattivata"}`,
+        title: "run code",
+        detail: `${[request.runner, request.target, ...request.args].join(" ")}\nnetwork: ${isNetworkOn() ? "ON" : "off"}`,
         allowAlways: true,
       };
     case "bash":
       return {
         ask: true,
-        title: "eseguire un comando shell",
-        detail: `${request.command}\nrete: ${isNetworkOn() ? "ATTIVA" : "disattivata"}`,
+        title: "run a shell command",
+        detail: `${request.command}\nnetwork: ${isNetworkOn() ? "ON" : "off"}`,
         allowAlways: false,
       };
     case "web_fetch":
-      return { ask: true, title: `leggere una pagina di ${request.host}`, detail: request.url, allowAlways: true };
+      return { ask: true, title: `read a page from ${request.host}`, detail: request.url, allowAlways: true };
     case "mcp": {
       const args = JSON.stringify(request.args ?? {}, null, 2);
       const detail = args.length > MCP_DETAIL_CHARS ? `${args.slice(0, MCP_DETAIL_CHARS)}\n[…]` : args;
-      return { ask: true, title: `chiamare il tool MCP ${request.server}: ${request.tool}`, detail, allowAlways: true };
+      return { ask: true, title: `call the MCP tool ${request.server}: ${request.tool}`, detail, allowAlways: true };
     }
   }
 }
 
-// Ciò che copre un "sempre": l'azione, o per le pagine web il singolo dominio, o per MCP il singolo tool di un server.
+// What an "always" covers: the action, or for web pages the single domain, or for MCP a single tool of a server.
 const alwaysKey = (request: PermissionRequest): string =>
   request.action === "web_fetch"
     ? `web_fetch:${request.host}`
@@ -82,12 +82,12 @@ export async function authorize(request: PermissionRequest): Promise<Decision> {
   const { alwaysAllowed } = current();
   if (alwaysAllowed.has(alwaysKey(request))) return { allow: true };
   const answer = await requestApproval({ agentId: request.agentId, ...verdict });
-  request.signal.throwIfAborted(); // lo Stop chiude la richiesta con un "no" che non è un rifiuto dell'utente
-  if (answer === "no") return { allow: false, reason: "l'utente ha rifiutato" };
+  request.signal.throwIfAborted(); // Stop closes the request with a "no" that is not a user denial
+  if (answer === "no") return { allow: false, reason: "the user denied it" };
   if (answer === "always") alwaysAllowed.add(alwaysKey(request));
   return { allow: true };
 }
 
 export function denial(decision: Extract<Decision, { allow: false }>): string {
-  return `DENY: ${decision.reason}. Operazione negata, non riprovare.`;
+  return `DENY: ${decision.reason}. Operation denied, do not retry.`;
 }

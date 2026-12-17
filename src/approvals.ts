@@ -19,7 +19,7 @@ export type Pending = {
 
 export type PendingView = { id: number; agent: string; title: string; detail?: string; allowAlways: boolean };
 
-// Le richieste non ancora risolte stanno nella conversazione, in ordine: si rispondono dalla pagina web.
+// Unresolved requests live in the conversation, in order: they are answered from the web page.
 let nextId = 1;
 
 export function pendingApprovals(conversation: Conversation): PendingView[] {
@@ -35,7 +35,7 @@ export function pendingApprovals(conversation: Conversation): PendingView[] {
 export function requestApproval(request: ApprovalRequest): Promise<Answer> {
   return new Promise((resolve) => {
     current().pending.push({ id: nextId++, request, resolve });
-    emit(request.agentId, "approval", `richiede conferma: ${request.title}`);
+    emit(request.agentId, "approval", `asks for approval: ${request.title}`);
   });
 }
 
@@ -48,13 +48,13 @@ export function answerApproval(id: number, answer: Answer): boolean {
     pending.splice(index, 0, item);
     return false;
   }
-  const label = answer === "no" ? "rifiutato" : answer === "always" ? "approvato (sempre)" : "approvato";
+  const label = answer === "no" ? "denied" : answer === "always" ? "approved (always)" : "approved";
   emit(item.request.agentId, "approval", label);
   item.resolve(answer);
   return true;
 }
 
-// Chiude le richieste aperte di una conversazione (o di un solo agente) che si ferma: chi aspettava riceve un no.
+// Closes the open requests of a conversation (or of a single agent) that stops: whoever was waiting gets a no.
 export function denyAll(conversation: Conversation, agentId?: string): void {
   const stopped = conversation.pending.filter((p) => agentId === undefined || p.request.agentId === agentId);
   conversation.pending = conversation.pending.filter((p) => !stopped.includes(p));

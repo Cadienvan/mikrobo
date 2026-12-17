@@ -4,13 +4,13 @@ import { WORKSPACE } from "../tools/files/paths.js";
 import { listSkills, skillsPromptSection } from "../skills/skills.js";
 import { applyRules, baseRules, composeSystemPrompt } from "./rules.js";
 
-// Prompt di sistema di un agente: quello di base più le regole di installazione e progetto e l'elenco delle skill, riletti a ogni chiamata.
+// An agent's system prompt: the base one plus installation and project rules and the skill list, reread on every call.
 export const systemPromptFor = (base: string): string =>
   composeSystemPrompt(base, baseRules(ROOT_DIR, WORKSPACE), skillsPromptSection(listSkills(ROOT_DIR, WORKSPACE).skills));
 
-// Regole delle sottocartelle per il file che un tool sta toccando, una volta sola per agente.
+// Subfolder rules for the file a tool is touching, only once per agent.
 export function withRules(agentId: string, target: string, text: string): string {
-  const conversation = currentIfAny(); // fuori da una conversazione (es. in un test) le regole non servono: il tool non deve fallire
+  const conversation = currentIfAny(); // outside a conversation (e.g. in a test) rules are not needed: the tool must not fail
   if (!conversation) return text;
   const seen = agentId === MAIN_AGENT_ID ? conversation.rulesSeen : conversation.agents.get(agentId)?.rulesSeen;
   return seen ? applyRules({ workspace: WORKSPACE, installRoot: ROOT_DIR, seen, target, text }) : text;

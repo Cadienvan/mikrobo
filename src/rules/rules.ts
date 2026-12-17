@@ -1,15 +1,15 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-// File di regole per cartella: il primo che esiste vince, uno solo per cartella.
+// Rule files per folder: the first that exists wins, only one per folder.
 export const RULE_FILE_NAMES = ["MIKROBO.md", "AGENTS.md", "CLAUDE.md"] as const;
 export const MAX_FILE_CHARS = 8_000;
 export const MAX_TOTAL_CHARS = 20_000;
-export const TRUNCATED_MARK = "[… troncato]";
-export const CONFLICT_NOTE = "In caso di conflitto vale la regola più specifica (le ultime).";
+export const TRUNCATED_MARK = "[… truncated]";
+export const CONFLICT_NOTE = "On conflict, the most specific rule (the last ones) wins.";
 
 export type RuleFile = {
-  path: string; // percorso reale assoluto: serve a riconoscere un file già mostrato
+  path: string; // absolute real path: used to recognise a file already shown
   label: string;
   text: string;
   truncated: boolean;
@@ -19,7 +19,7 @@ const warned = new Set<string>();
 function warnOnce(file: string, err: unknown): void {
   if (warned.has(file)) return;
   warned.add(file);
-  console.warn(`Regole: impossibile leggere ${file} (${(err as Error)?.message ?? err}), ignorato.`);
+  console.warn(`Rules: cannot read ${file} (${(err as Error)?.message ?? err}), ignored.`);
 }
 
 const toPosix = (p: string): string => p.split(path.sep).join("/");
@@ -29,7 +29,7 @@ function isInside(root: string, target: string): boolean {
   return relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
-// Primo antenato esistente risolto con i symlink, poi il resto del percorso (che non esiste, quindi senza link).
+// First existing ancestor resolved through symlinks, then the rest of the path (which does not exist, so has no links).
 function realExisting(target: string): string {
   const tail: string[] = [];
   let current = path.resolve(target);
@@ -46,13 +46,13 @@ function realExisting(target: string): string {
 }
 
 function readCapped(file: string, size: number): { text: string; truncated: boolean } {
-  const bytes = MAX_FILE_CHARS * 4; // abbastanza per MAX_FILE_CHARS caratteri anche in UTF-8 a 4 byte
+  const bytes = MAX_FILE_CHARS * 4; // enough for MAX_FILE_CHARS characters even in 4-byte UTF-8
   const fd = fs.openSync(file, "r");
   try {
     const buffer = Buffer.alloc(Math.min(size, bytes));
     const read = fs.readSync(fd, buffer, 0, buffer.length, 0);
     const text = buffer.subarray(0, read).toString("utf-8");
-    // Letti al più 4 byte per carattere: se il file era più lungo, il testo decodificato supera comunque MAX_FILE_CHARS.
+    // At most 4 bytes read per character: if the file was longer, the decoded text still exceeds MAX_FILE_CHARS.
     return text.length > MAX_FILE_CHARS
       ? { text: text.slice(0, MAX_FILE_CHARS) + `\n${TRUNCATED_MARK}`, truncated: true }
       : { text, truncated: false };
@@ -61,7 +61,7 @@ function readCapped(file: string, size: number): { text: string; truncated: bool
   }
 }
 
-// Un link simbolico o una cartella con quel nome non contano come file di regole.
+// A symlink or a folder with that name does not count as a rule file.
 export function ruleFileIn(dir: string, label: string): RuleFile | null {
   for (const name of RULE_FILE_NAMES) {
     const file = path.join(dir, name);
@@ -77,29 +77,29 @@ export function ruleFileIn(dir: string, label: string): RuleFile | null {
       return text.trim() ? { path: file, label, text, truncated } : null;
     } catch (err) {
       warnOnce(file, err);
-      return null; // una cartella ha un solo file di regole: se è illeggibile non si ripiega sul successivo
+      return null; // a folder has only one rule file: if it is unreadable, do not fall back to the next one
     }
   }
   return null;
 }
 
-// Installazione poi progetto. Se coincidono, una volta sola.
+// Installation, then project. If they coincide, only once.
 export function baseRules(installRoot: string, workspace: string): RuleFile[] {
   const install = realExisting(installRoot);
   const project = realExisting(workspace);
-  const files = [ruleFileIn(install, "installazione")];
-  if (install !== project) files.push(ruleFileIn(project, "progetto"));
+  const files = [ruleFileIn(install, "installation")];
+  if (install !== project) files.push(ruleFileIn(project, "project"));
   return files.filter((f): f is RuleFile => f !== null);
 }
 
-// Le cartelle tra il workspace (escluso: è il livello progetto) e quella del file toccato, dalla più esterna alla più interna.
+// The folders between the workspace (excluded: it is the project level) and the touched file's folder, outermost to innermost.
 export function ancestorRules(workspace: string, target: string): RuleFile[] {
   const root = realExisting(workspace);
   let dir = realExisting(target);
   try {
     if (!fs.statSync(dir).isDirectory()) dir = path.dirname(dir);
   } catch {
-    dir = path.dirname(dir); // non esiste ancora (write_file): vale la cartella che lo conterrà
+    dir = path.dirname(dir); // does not exist yet (write_file): the folder that will contain it counts
   }
   if (!isInside(root, dir)) return [];
 
@@ -113,7 +113,7 @@ export function ancestorRules(workspace: string, target: string): RuleFile[] {
   return files;
 }
 
-// Il budget va dal più specifico: se non basta per tutti, si taglia il più generale.
+// The budget goes from the most specific: if it is not enough for all, the most general is cut.
 export function renderRules(files: RuleFile[], maxChars = MAX_TOTAL_CHARS): string {
   let budget = maxChars;
   const blocks: string[] = [];
@@ -121,7 +121,7 @@ export function renderRules(files: RuleFile[], maxChars = MAX_TOTAL_CHARS): stri
     if (budget <= 0) break;
     const text = file.text.length > budget ? file.text.slice(0, budget) + `\n${TRUNCATED_MARK}` : file.text;
     budget -= file.text.length;
-    blocks.unshift(`[regole: ${file.label}]\n${text}`);
+    blocks.unshift(`[rules: ${file.label}]\n${text}`);
   }
   return blocks.length ? [CONFLICT_NOTE, ...blocks].join("\n\n") : "";
 }
@@ -129,29 +129,29 @@ export function renderRules(files: RuleFile[], maxChars = MAX_TOTAL_CHARS): stri
 export const RULES_TOOL_NOTE = "Folder rules (MIKROBO.md) found along the path are shown before the result the first time.";
 
 export const LAYER_NOTE =
-  "Il risultato di un tool su file può iniziare con un blocco [regole: …]: sono le regole di quella cartella, e valgono come quelle sopra.";
+  "A file tool's result may start with a [rules: …] block: those are that folder's rules, and they apply like the ones above.";
 
-// Le regole di installazione e progetto fanno parte del prompt di sistema, rinnovato a ogni passo del loop.
+// Installation and project rules are part of the system prompt, renewed at every loop step.
 export function composeSystemPrompt(base: string, files: RuleFile[], skills = ""): string {
   const rules = renderRules(files);
-  return [base, LAYER_NOTE, ...(rules ? [`# Regole dell'utente\n${rules}`] : []), ...(skills ? [skills] : [])].join("\n\n");
+  return [base, LAYER_NOTE, ...(rules ? [`# User rules\n${rules}`] : []), ...(skills ? [skills] : [])].join("\n\n");
 }
 
 export type ApplyRules = {
   workspace: string;
   installRoot: string;
-  seen: Set<string>; // regole già mostrate a questo agente: ogni agente ha la sua cronologia, quindi il suo insieme
+  seen: Set<string>; // rules already shown to this agent: each agent has its own history, hence its own set
   target: string;
   text: string;
 };
 
-// Anteponi al risultato di un tool le regole delle sottocartelle che questo agente non ha ancora visto.
-// Mai un errore: se le regole non si leggono, il risultato resta com'è. Un file già mostrato non si ripropone se cambia.
+// Prepend to a tool result the subfolder rules this agent has not seen yet.
+// Never an error: if the rules cannot be read, the result stays as is. A file already shown is not shown again if it changes.
 export function applyRules({ workspace, installRoot, seen, target, text }: ApplyRules): string {
   try {
     const fresh = ancestorRules(workspace, target).filter((f) => !seen.has(f.path));
     if (!fresh.length) return text;
-    // Se l'installazione sta dentro il workspace il suo file è già nel prompt: non va ripetuto.
+    // If the installation is inside the workspace its file is already in the prompt: do not repeat it.
     const inPrompt = new Set(baseRules(installRoot, workspace).map((f) => f.path));
     const shown = fresh.filter((f) => !inPrompt.has(f.path));
     for (const f of fresh) seen.add(f.path);

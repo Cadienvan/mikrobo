@@ -3,19 +3,19 @@ import { RunRecord, ScheduleView, schedules } from "../schedules/store.js";
 import { WORKSPACE } from "../tools/files/paths.js";
 import { Command } from "./models.js";
 
-const USAGE = "/schedule [--auto-destroy | --reuse-tab] <cadenza> <prompt>";
+const USAGE = "/schedule [--auto-destroy | --reuse-tab] <cadence> <prompt>";
 const PREVIEW_CHARS = 60;
 
 const OUTCOMES: Record<RunRecord["outcome"], string> = {
   ok: "ok",
-  error: "errore",
-  stopped: "interrotta",
-  limit: "limite di passi",
-  running: "in corso",
+  error: "error",
+  stopped: "stopped",
+  limit: "step limit",
+  running: "running",
 };
-const STATUSES: Record<ScheduleView["status"], string> = { active: "attivo", paused: "sospeso", done: "concluso" };
+const STATUSES: Record<ScheduleView["status"], string> = { active: "active", paused: "paused", done: "done" };
 
-const formatDate = (at: number) => new Date(at).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "medium" });
+const formatDate = (at: number) => new Date(at).toLocaleString("en-US", { dateStyle: "short", timeStyle: "medium" });
 
 function preview(text: string): string {
   const flat = text.replace(/\s+/g, " ").trim();
@@ -26,12 +26,12 @@ function describe(s: ScheduleView): string {
   return [
     `- \`${s.id}\``,
     `\`${s.cadence}\``,
-    s.running ? `${STATUSES[s.status]}, in corso` : STATUSES[s.status],
-    ...(s.nextRunAt ? [`prossima ${formatDate(s.nextRunAt)}`] : []),
-    ...(s.lastRun ? [`ultima #${s.lastRun.n} ${OUTCOMES[s.lastRun.outcome]}`] : []),
+    s.running ? `${STATUSES[s.status]}, running` : STATUSES[s.status],
+    ...(s.nextRunAt ? [`next ${formatDate(s.nextRunAt)}`] : []),
+    ...(s.lastRun ? [`last #${s.lastRun.n} ${OUTCOMES[s.lastRun.outcome]}`] : []),
     ...(s.autoDestroy ? ["auto-destroy"] : []),
     ...(s.reuseTab ? ["reuse-tab"] : []),
-    ...(s.workspace === WORKSPACE ? [] : [`cartella ${s.workspace}`]),
+    ...(s.workspace === WORKSPACE ? [] : [`folder ${s.workspace}`]),
     preview(s.prompt),
   ].join(" · ");
 }
@@ -43,34 +43,34 @@ function duration({ startedAt, endedAt }: RunRecord): string {
 }
 
 const describeRun = (r: RunRecord) =>
-  [`#${r.n}`, formatDate(r.startedAt), duration(r), OUTCOMES[r.outcome], r.session ? `sessione \`${r.session}\`` : ""].filter(Boolean).join(" · ");
+  [`#${r.n}`, formatDate(r.startedAt), duration(r), OUTCOMES[r.outcome], r.session ? `session \`${r.session}\`` : ""].filter(Boolean).join(" · ");
 
 function showRuns(id: string, wanted: string): string {
   const { schedule, runs } = schedules.history(id);
   if (!wanted) {
-    if (!runs.length) return `Lo schedule ${schedule.id} non è ancora stato eseguito.`;
+    if (!runs.length) return `Schedule ${schedule.id} has not run yet.`;
     const rows = runs.map((r) => `- ${describeRun(r)}${r.text ? ` · ${preview(r.text)}` : ""}`);
-    return `Esecuzioni di \`${schedule.id}\`:\n${rows.join("\n")}\n\nUsa \`/schedule runs ${schedule.id} <numero>\` per il risultato completo.`;
+    return `Runs of \`${schedule.id}\`:\n${rows.join("\n")}\n\nUse \`/schedule runs ${schedule.id} <number>\` for the full result.`;
   }
   const run = runs.find((r) => String(r.n) === wanted.replace(/^#/, ""));
-  if (!run) throw new Error(`Esecuzione non trovata: ${wanted}. Si conservano le ultime 100.`);
-  return `${describeRun(run)}\n\n${run.text || "(nessun risultato)"}`;
+  if (!run) throw new Error(`Run not found: ${wanted}. Only the last 100 are kept.`);
+  return `${describeRun(run)}\n\n${run.text || "(no result)"}`;
 }
 
 export const schedule: Command = {
   name: "schedule",
-  description: "Pianifica un prompt, che parte da solo in una nuova conversazione, o gestisce quelli pianificati",
-  usage: `${USAGE} | pause|resume|delete <id> | edit <id> <cadenza> | runs <id> [numero]`,
+  description: "Schedule a prompt to start on its own in a new conversation, or manage scheduled ones",
+  usage: `${USAGE} | pause|resume|delete <id> | edit <id> <cadence> | runs <id> [number]`,
   details: [
-    "`/schedule`: tutti gli schedule, con stato e prossima esecuzione",
-    "durate, si ripetono: `30s`, `5m` (minuti), `3h`, `4d`, `5w`, `2mo` (mesi), `1y`",
-    "orario o data, una volta sola: `15:00`, `2026-12-24 15:00`",
-    "cron a 5 campi: `0 15 * * *` è ogni giorno alle 15:00",
-    "`--auto-destroy`: a lavoro finito la tab si chiude; la sessione resta nello storico",
-    "`--reuse-tab`: se la tab dello schedule è ancora aperta il prompt prosegue lì, con il contesto precedente",
-    "`/schedule pause|resume|delete <id>`, `/schedule edit <id> <cadenza>`: basta un prefisso dell'id",
-    "`/schedule runs <id>`: esecuzioni passate; con un numero, il risultato completo",
-    "parte solo se MIKROBO è attivo nella cartella in cui lo schedule è stato creato",
+    "`/schedule`: all schedules, with status and next run",
+    "durations, repeating: `30s`, `5m` (minutes), `3h`, `4d`, `5w`, `2mo` (months), `1y`",
+    "time or date, once: `15:00`, `2026-12-24 15:00`",
+    "5-field cron: `0 15 * * *` is every day at 15:00",
+    "`--auto-destroy`: the tab closes when the work is done; the session stays in the history",
+    "`--reuse-tab`: if the schedule's tab is still open the prompt continues there, with the previous context",
+    "`/schedule pause|resume|delete <id>`, `/schedule edit <id> <cadence>`: a prefix of the id is enough",
+    "`/schedule runs <id>`: past runs; with a number, the full result",
+    "runs only if MIKROBO is running in the folder where the schedule was created",
   ],
   ephemeral: true,
   async run(args, { conversation }) {
@@ -78,24 +78,24 @@ export const schedule: Command = {
 
     if (!action) {
       const all = schedules.list();
-      return all.length ? `Schedule:\n${all.map(describe).join("\n")}` : `Nessuno schedule. Creane uno con \`${USAGE}\`.`;
+      return all.length ? `Schedule:\n${all.map(describe).join("\n")}` : `No schedules. Create one with \`${USAGE}\`.`;
     }
 
     const [, id = "", extra = ""] = rest.match(/^(\S*)\s*([\s\S]*)$/)!;
     if (["pause", "resume", "delete"].includes(action)) {
-      if (!id || extra) throw new Error(`Usa \`/schedule ${action} <id>\`.`);
-      if (action === "delete") return `Schedule ${await schedules.remove(id)} eliminato.`;
-      if (action === "pause") return `Schedule ${(await schedules.pause(id)).id} sospeso.`;
+      if (!id || extra) throw new Error(`Use \`/schedule ${action} <id>\`.`);
+      if (action === "delete") return `Schedule ${await schedules.remove(id)} deleted.`;
+      if (action === "pause") return `Schedule ${(await schedules.pause(id)).id} paused.`;
       const resumed = await schedules.resume(id);
-      return `Schedule ${resumed.id} riattivato: prossima esecuzione ${formatDate(resumed.nextRunAt!)}.`;
+      return `Schedule ${resumed.id} resumed: next run ${formatDate(resumed.nextRunAt!)}.`;
     }
     if (action === "edit") {
-      if (!id || !extra) throw new Error("Usa `/schedule edit <id> <cadenza>`.");
+      if (!id || !extra) throw new Error("Use `/schedule edit <id> <cadence>`.");
       const edited = await schedules.edit(id, extra);
-      return `Schedule ${edited.id}: \`${edited.cadence}\`, ${edited.nextRunAt ? `prossima esecuzione ${formatDate(edited.nextRunAt)}` : "ancora sospeso"}.`;
+      return `Schedule ${edited.id}: \`${edited.cadence}\`, ${edited.nextRunAt ? `next run ${formatDate(edited.nextRunAt)}` : "still paused"}.`;
     }
     if (action === "runs") {
-      if (!id || /\s/.test(extra)) throw new Error("Usa `/schedule runs <id> [numero]`.");
+      if (!id || /\s/.test(extra)) throw new Error("Use `/schedule runs <id> [number]`.");
       return showRuns(id, extra);
     }
 
@@ -106,6 +106,6 @@ export const schedule: Command = {
       effort: conversation.effort,
       tier: conversation.chosenTier,
     });
-    return `Schedule \`${created.id}\` creato: prossima esecuzione ${formatDate(created.nextRunAt!)}.`;
+    return `Schedule \`${created.id}\` created: next run ${formatDate(created.nextRunAt!)}.`;
   },
 };

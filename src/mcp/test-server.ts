@@ -1,15 +1,15 @@
-// Server MCP finto, solo per i test di client.test.ts: parla stdio con l'SDK a basso livello.
-// Argomenti: --hang (non risponde mai), --hang-list (si connette ma non elenca i tool), --exit (esce subito scrivendo su stderr),
-// --immortal (resta vivo anche senza stdin).
+// Fake MCP server, only for the client.test.ts tests: speaks stdio with the low-level SDK.
+// Arguments: --hang (never responds), --hang-list (connects but never lists tools), --exit (exits immediately writing to stderr),
+// --immortal (stays alive even without stdin).
 import * as fs from "node:fs";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 
 const flags = new Set(process.argv.slice(2));
-if (process.env.START_LOG) fs.appendFileSync(process.env.START_LOG, `${process.pid}\n`); // un avvio, una riga con il pid: i test contano e controllano i processi
+if (process.env.START_LOG) fs.appendFileSync(process.env.START_LOG, `${process.pid}\n`); // one start, one line with the pid: tests count and check the processes
 if (flags.has("--exit")) {
-  console.error("errore di avvio del server finto");
+  console.error("fake server startup error");
   process.exit(3);
 }
 if (flags.has("--hang")) setInterval(() => {}, 1 << 30);
@@ -17,14 +17,14 @@ else {
   const schema = (properties: Record<string, unknown> = {}) => ({ type: "object" as const, properties });
   const pages: Record<string, { name: string; description: string; inputSchema: ReturnType<typeof schema> }[]> = {
     "": [
-      { name: "echo", description: "Ripete il testo", inputSchema: schema({ text: { type: "string" } }) },
-      { name: "env", description: "Valore di una variabile d'ambiente", inputSchema: schema({ name: { type: "string" } }) },
-      { name: "fail", description: "Restituisce un errore", inputSchema: schema() },
+      { name: "echo", description: "Repeats the text", inputSchema: schema({ text: { type: "string" } }) },
+      { name: "env", description: "Value of an environment variable", inputSchema: schema({ name: { type: "string" } }) },
+      { name: "fail", description: "Returns an error", inputSchema: schema() },
     ],
     p2: [
-      { name: "slow", description: "Aspetta", inputSchema: schema({ ms: { type: "number" } }) },
-      { name: "crash", description: "Termina il processo", inputSchema: schema() },
-      { name: "pid", description: "Pid del processo", inputSchema: schema() },
+      { name: "slow", description: "Waits", inputSchema: schema({ ms: { type: "number" } }) },
+      { name: "crash", description: "Terminates the process", inputSchema: schema() },
+      { name: "pid", description: "Process pid", inputSchema: schema() },
     ],
   };
 
@@ -41,19 +41,19 @@ else {
       case "echo":
         return text(`echo: ${args.text}`);
       case "env":
-        return text(`${args.name}=${process.env[args.name] ?? "(assente)"}`);
+        return text(`${args.name}=${process.env[args.name] ?? "(missing)"}`);
       case "fail":
-        return text("fallito", true);
+        return text("failed", true);
       case "slow":
         await new Promise((resolve) => setTimeout(resolve, Number(args.ms ?? 0)));
-        return text("finito");
+        return text("done");
       case "crash":
         setTimeout(() => process.exit(1), 10);
         return new Promise(() => {});
       case "pid":
         return text(String(process.pid));
       default:
-        throw new Error(`Tool sconosciuto: ${params.name}`);
+        throw new Error(`Unknown tool: ${params.name}`);
     }
   });
   await server.connect(new StdioServerTransport());

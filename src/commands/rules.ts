@@ -15,27 +15,27 @@ const realOrSelf = (p: string): string => {
 
 export const rulesCommand: Command = {
   name: "rules",
-  description: "Mostra quali file di regole sono in uso (non il loro contenuto)",
+  description: "Show which rule files are in use (not their content)",
   usage: "/rules",
   details: [
-    "installazione e progetto stanno nel prompt di ogni agente; quelli delle sottocartelle si caricano la prima volta che un tool tocca quella cartella",
-    "in ogni cartella vale il primo tra `MIKROBO.md`, `AGENTS.md` e `CLAUDE.md`; il più specifico vince in caso di conflitto",
+    "installation and project rules are in every agent's prompt; subfolder ones are loaded the first time a tool touches that folder",
+    "in each folder the first of `MIKROBO.md`, `AGENTS.md` and `CLAUDE.md` applies; the most specific wins on conflict",
   ],
   async run(_args, { conversation }) {
     const files = baseRules(ROOT_DIR, WORKSPACE);
     const workspace = realOrSelf(WORKSPACE);
     const loaded = [...conversation.rulesSeen].sort().map((p) => path.relative(workspace, p).split(path.sep).join("/"));
     if (!files.length && !loaded.length) {
-      return "Nessun file di regole (`MIKROBO.md`, `AGENTS.md` o `CLAUDE.md`) in installazione, progetto o nelle sottocartelle già toccate.";
+      return "No rule files (`MIKROBO.md`, `AGENTS.md` or `CLAUDE.md`) in the installation, the project or the subfolders touched so far.";
     }
     return [
       ...(files.length
         ? [
-            "Regole nel prompt (prima installazione, poi progetto):",
-            ...files.map((f) => `- ${f.label} · ${f.label === "installazione" ? f.path : path.basename(f.path)} · ${f.text.length} caratteri${f.truncated ? " (troncato)" : ""}`),
+            "Rules in the prompt (installation first, then project):",
+            ...files.map((f) => `- ${f.label} · ${f.label === "installation" ? f.path : path.basename(f.path)} · ${f.text.length} characters${f.truncated ? " (truncated)" : ""}`),
           ]
-        : ["Nessun file di regole di installazione o progetto."]),
-      ...(loaded.length ? ["", "Regole di sottocartella già caricate in questa conversazione:", ...loaded.map((p) => `- ${p}`)] : []),
+        : ["No installation or project rule files."]),
+      ...(loaded.length ? ["", "Subfolder rules already loaded in this conversation:", ...loaded.map((p) => `- ${p}`)] : []),
     ].join("\n");
   },
 };

@@ -29,9 +29,9 @@ export default defineTool({
     let content = lines.slice(start - 1, end).join("\n");
     if (content.length > MAX_CHARS) content = content.slice(0, MAX_CHARS);
 
-    // Le regole vanno prima del contenuto, così una lettura troncata non le taglia; il rimando a offset resta in fondo.
+    // Rules go before the content, so a truncated read does not cut them; the pointer to offset stays at the end.
     const result = end < lines.length
-      ? `${content}\n[righe ${start}-${end} di ${lines.length}: usa offset=${end + 1} per continuare]`
+      ? `${content}\n[lines ${start}-${end} of ${lines.length}: use offset=${end + 1} to continue]`
       : content;
     return withRules(agentId, target, result);
   },

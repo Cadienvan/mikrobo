@@ -55,8 +55,8 @@ function readState(conversation: Conversation) {
   };
 }
 
-// Una riga JSON per aggiornamento: prima l'intera sessione ("reset"), poi solo le novità.
-// Lettura e iscrizione sono sincrone: nessun evento può cadere tra le due.
+// One JSON line per update: first the whole session ("reset"), then only what is new.
+// Reading and subscribing are synchronous: no event can slip in between.
 function openStream(res: http.ServerResponse, conversation: Conversation): void {
   res.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" });
   const send = (message: unknown) => res.write(JSON.stringify(message) + "\n");
@@ -105,47 +105,47 @@ async function readConfig() {
     main: { model: getModel(), effort: getEffort() ?? null, tier: matchingTier(current()) },
     tiers: Object.fromEntries(TIERS.map((t) => [t, { model: tiers[t]?.model ?? null, effort: tiers[t]?.effort ?? null }])),
     models: catalog ?? [],
-    ...(catalog ? {} : { warning: "Ollama non risponde: elenco dei modelli non disponibile" }),
+    ...(catalog ? {} : { warning: "Ollama is not responding: model list unavailable" }),
   };
 }
 
-// Stesse regole dei comandi /model e /effort: "main" è la tab della richiesta, gli altri target sono i tier.
-// Con "main" si può indicare un tier: la tab ne prende modello ed effort.
+// Same rules as the /model and /effort commands: "main" is the requesting tab, the other targets are the tiers.
+// With "main" a tier can be given: the tab takes its model and effort.
 async function writeConfig(body: any): Promise<string | null> {
   const { target, model, effort, tier } = body ?? {};
-  if (target !== "main" && !TIERS.includes(target)) return "target non valido";
+  if (target !== "main" && !TIERS.includes(target)) return "invalid target";
   if (tier !== undefined) {
-    if (target !== "main" || !TIERS.includes(tier)) return "tier non valido";
+    if (target !== "main" || !TIERS.includes(tier)) return "invalid tier";
     const preset = loadConfig().models[tier as Tier]?.model;
     const issue = preset && modelIssue(await listCatalog(), preset);
-    if (issue) return `il modello del tier ${tier}, ${preset}, non è utilizzabile (${issue})`;
+    if (issue) return `the ${tier} tier model, ${preset}, is not usable (${issue})`;
     applyTier(tier);
     return null;
   }
   if (model !== undefined && model !== null) {
-    if (typeof model !== "string") return "modello non valido";
+    if (typeof model !== "string") return "invalid model";
     const issue = modelIssue(await listCatalog(), model);
-    if (issue) return `modello non utilizzabile (${issue})`;
+    if (issue) return `model not usable (${issue})`;
     if (target === "main") setModel(model);
     else setTierConfig(target as Tier, { model });
   }
   if (effort !== undefined) {
     const error = applyEffort(effort ?? "default", target === "main" ? undefined : target);
-    if (/non valido/.test(error)) return error;
+    if (/invalid/i.test(error)) return error;
   }
   return null;
 }
 
 const readSchedules = () => ({ schedules: schedules.list().map((s) => ({ ...s, here: s.workspace === WORKSPACE })) });
 
-// Stesse operazioni di /schedule: gli errori arrivano alla pagina come 400.
+// Same operations as /schedule: errors reach the page as 400.
 async function changeSchedule({ action, id, cadence }: any): Promise<void> {
-  if (typeof id !== "string") throw new Error("id mancante");
+  if (typeof id !== "string") throw new Error("missing id");
   if (action === "pause") await schedules.pause(id);
   else if (action === "resume") await schedules.resume(id);
   else if (action === "delete") await schedules.remove(id);
   else if (action === "edit" && typeof cadence === "string") await schedules.edit(id, cadence);
-  else throw new Error("azione non valida");
+  else throw new Error("invalid action");
 }
 
 async function openSessionTab(session: string): Promise<Conversation> {
@@ -164,7 +164,7 @@ function readJson(req: http.IncomingMessage): Promise<any> {
     req.on("data", (chunk: Buffer) => {
       size += chunk.length;
       if (size > MAX_BODY_BYTES) {
-        reject(new Error("body troppo grande"));
+        reject(new Error("body too large"));
         req.destroy();
       } else chunks.push(chunk);
     });
@@ -172,7 +172,7 @@ function readJson(req: http.IncomingMessage): Promise<any> {
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString("utf-8")));
       } catch {
-        reject(new Error("JSON non valido"));
+        reject(new Error("invalid JSON"));
       }
     });
     req.on("error", reject);
@@ -189,23 +189,23 @@ function listen(server: http.Server, port: number): Promise<void> {
   });
 }
 
-// La pagina può approvare comandi: senza queste difese, qualunque sito aperto nel browser potrebbe farlo (CSRF, DNS rebinding).
-//  - Host: solo localhost/127.0.0.1 sulla nostra porta (contro il DNS rebinding)
-//  - token casuale per avvio: richiesto su ogni /api
-//  - Origin, se presente, uguale al nostro; le scritture solo JSON (forza il preflight CORS, che non concediamo)
+// The page can approve commands: without these defences, any site open in the browser could do it (CSRF, DNS rebinding).
+//  - Host: only localhost/127.0.0.1 on our port (against DNS rebinding)
+//  - random token per start: required on every /api
+//  - Origin, if present, equal to ours; writes JSON only (forces the CORS preflight, which we never grant)
 function guard(token: string, getPort: () => number) {
   const tokenBuffer = Buffer.from(token);
   return (req: http.IncomingMessage, needsToken: boolean): string | null => {
     const hosts = [`localhost:${getPort()}`, `127.0.0.1:${getPort()}`];
-    if (!hosts.includes(req.headers.host ?? "")) return "host non valido";
+    if (!hosts.includes(req.headers.host ?? "")) return "invalid host";
     const origin = req.headers.origin;
-    if (origin && !hosts.map((h) => `http://${h}`).includes(origin)) return "origin non valido";
+    if (origin && !hosts.map((h) => `http://${h}`).includes(origin)) return "invalid origin";
     if (!needsToken) return null;
 
     const given = Buffer.from(String(req.headers[TOKEN_HEADER] ?? ""));
-    if (given.length !== tokenBuffer.length || !timingSafeEqual(given, tokenBuffer)) return "token non valido";
+    if (given.length !== tokenBuffer.length || !timingSafeEqual(given, tokenBuffer)) return "invalid token";
     if (req.method === "POST" && !String(req.headers["content-type"] ?? "").startsWith("application/json")) {
-      return "content-type non valido";
+      return "invalid content-type";
     }
     return null;
   };
@@ -222,16 +222,16 @@ export async function startUi(): Promise<string> {
 
     try {
       const url = new URL(`http://localhost${req.url}`);
-      // Si decide sul percorso normalizzato, lo stesso usato per le rotte: "/./api/input" deve richiedere il token.
+      // Decide on the normalized path, the same one used for routing: "/./api/input" must require the token.
       const reject = check(req, url.pathname.startsWith("/api/"));
       if (reject) return void res.writeHead(403, { "content-type": "text/plain" }).end(reject);
 
-      // Ogni richiesta api è della tab indicata in ?tab=. Solo lo stream ripiega sulla prima se la tab non esiste più:
-      // le altre agirebbero su una conversazione diversa da quella che l'utente vede.
+      // Every api request belongs to the tab given in ?tab=. Only the stream falls back to the first one if the tab is gone:
+      // the others would act on a conversation other than the one the user sees.
       const tabId = url.searchParams.get("tab");
-      if (tabId && !conversations.has(tabId) && url.pathname !== "/api/stream") return json(404, { error: "tab chiusa" });
+      if (tabId && !conversations.has(tabId) && url.pathname !== "/api/stream") return json(404, { error: "tab closed" });
       const conversation = findConversation(tabId);
-      if (!conversation) return json(503, { error: "nessuna conversazione" });
+      if (!conversation) return json(503, { error: "no conversation" });
 
       await runIn(conversation, async () => {
         if (req.method === "GET" && url.pathname === "/api/stream") {
@@ -242,7 +242,7 @@ export async function startUi(): Promise<string> {
         }
         if (req.method === "POST" && url.pathname === "/api/input") {
           const { text } = await readJson(req);
-          if (typeof text !== "string" || !text.trim()) return json(400, { error: "testo mancante" });
+          if (typeof text !== "string" || !text.trim()) return json(400, { error: "missing text" });
           const ephemeral = await runEphemeral(text.trim(), { conversation });
           if (ephemeral) return json(200, { ok: true, ...ephemeral });
           pushWebInput(text.trim());
@@ -250,14 +250,14 @@ export async function startUi(): Promise<string> {
         }
         if (req.method === "POST" && url.pathname === "/api/approve") {
           const { id, answer } = await readJson(req);
-          if (typeof id !== "number" || !ANSWERS.includes(answer)) return json(400, { error: "richiesta non valida" });
+          if (typeof id !== "number" || !ANSWERS.includes(answer)) return json(400, { error: "invalid request" });
           return json(200, { ok: answerApproval(id, answer) });
         }
         if (req.method === "POST" && url.pathname === "/api/answer") {
           const { ids, text, recommended, restOfTurn } = await readJson(req);
           const answer = typeof text === "string" ? text.trim() : "";
-          // Gli id espliciti evitano di accettare una domanda arrivata mentre l'utente faceva clic.
-          if (!Array.isArray(ids) || (!answer && recommended !== true)) return json(400, { error: "risposta non valida" });
+          // Explicit ids avoid accepting a question that arrived while the user was clicking.
+          if (!Array.isArray(ids) || (!answer && recommended !== true)) return json(400, { error: "invalid answer" });
           const done = ids.filter((id) => answerQuestion(id, answer || undefined, restOfTurn === true));
           return json(200, { ok: done.length > 0 });
         }
@@ -276,7 +276,7 @@ export async function startUi(): Promise<string> {
         }
         if (req.method === "POST" && url.pathname === "/api/network") {
           const { on } = await readJson(req);
-          if (typeof on !== "boolean") return json(400, { error: "valore non valido" });
+          if (typeof on !== "boolean") return json(400, { error: "invalid value" });
           setNetwork(on);
           return json(200, { network: on });
         }
@@ -324,5 +324,5 @@ export async function startUi(): Promise<string> {
       if (err.code !== "EADDRINUSE") throw err;
     }
   }
-  throw new Error(`Nessuna porta libera per la UI da ${DEFAULT_PORT}`);
+  throw new Error(`No free port for the UI from ${DEFAULT_PORT}`);
 }

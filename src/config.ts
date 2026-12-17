@@ -11,18 +11,18 @@ export type Effort = (typeof EFFORTS)[number];
 
 export type ModelConfig = { model: string; effort?: Effort };
 export type TierConfig = { model?: string; effort?: Effort };
-// mcpServers passa com'è, senza validarlo (lo fa src/mcp/config.ts): setTierConfig riscrive il file intero e non deve perderlo.
+// mcpServers passes through as is, unvalidated (src/mcp/config.ts does that): setTierConfig rewrites the whole file and must not lose it.
 export type Config = { models: Partial<Record<Tier, TierConfig>>; mcpServers?: Record<string, unknown> };
 
 export const CONFIG_FILE = path.join(ROOT_DIR, "mikrobo.config.json");
 
 export const isEffort = (value: unknown): value is Effort => EFFORTS.includes(value as Effort);
 
-// Parametro `think` di Ollama: off spegne il ragionamento, gli altri sono i livelli; undefined lascia il default del modello.
+// Ollama's `think` parameter: off disables reasoning, the others are the levels; undefined keeps the model's default.
 export const toThink = (effort?: Effort): boolean | "low" | "medium" | "high" | undefined =>
   effort === undefined ? undefined : effort === "off" ? false : effort;
 
-// Il valore `null` di effort cancella l'impostazione del tier.
+// An effort of `null` clears the tier's setting.
 export function setTierConfig(tier: Tier, patch: { model?: string; effort?: Effort | null }, file = CONFIG_FILE): void {
   const config = loadConfig(file);
   const next: TierConfig = { ...config.models[tier] };
@@ -34,8 +34,8 @@ export function setTierConfig(tier: Tier, patch: { model?: string; effort?: Effo
   stateChanged();
 }
 
-// Riletto a ogni chiamata: la modifica del file vale subito, senza riavviare.
-// Accetta anche il vecchio formato, dove il tier era solo il nome del modello.
+// Reread on every call: edits to the file apply at once, no restart needed.
+// Also accepts the old format, where the tier was just the model name.
 export function loadConfig(file = CONFIG_FILE): Config {
   try {
     const parsed = JSON.parse(fs.readFileSync(file, "utf-8"));

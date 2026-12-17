@@ -7,7 +7,7 @@ import type { SubAgentInfo } from "../../agents/registry.js";
 import { Conversation, runIn } from "../../conversation.js";
 import { CONFLICT_NOTE, RULES_TOOL_NOTE } from "../../rules/rules.js";
 
-// Il workspace si fissa all'import di paths.ts: si cambia cartella prima di caricare i tool.
+// The workspace is fixed when paths.ts is imported: change directory before loading the tools.
 const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-tools-")));
 const put = (rel: string, text: string): string => {
   const file = path.join(ws, rel);
@@ -15,8 +15,8 @@ const put = (rel: string, text: string): string => {
   fs.writeFileSync(file, text);
   return file;
 };
-put("MIKROBO.md", "REGOLA-PROGETTO");
-put("src/MIKROBO.md", "REGOLA-SRC");
+put("MIKROBO.md", "RULE-PROJECT");
+put("src/MIKROBO.md", "RULE-SRC");
 put("src/a.ts", "const a = 1;\nconst needle = 2;\n");
 put("lib/b.ts", "const b = 1;\n");
 process.chdir(ws);
@@ -30,103 +30,103 @@ const fresh = () => {
   conversation.agents.set(AGENT.id, { id: AGENT.id, rulesSeen: new Set<string>() } as unknown as SubAgentInfo);
   return conversation;
 };
-const BLOCK = "[regole: src/MIKROBO.md]\nREGOLA-SRC";
+const BLOCK = "[rules: src/MIKROBO.md]\nRULE-SRC";
 
-test("read_file: le regole vengono prima del contenuto, una volta sola; il progetto non si ripete", async () => {
+test("read_file: rules come before the content, only once; the project level is not repeated", async () => {
   const c = fresh();
   const first = await call(c, "read_file", { path: "src/a.ts" });
   assert.ok(first.includes(BLOCK));
-  assert.ok(first.indexOf("REGOLA-SRC") < first.indexOf("const a = 1;"), "prima del contenuto");
-  assert.ok(!first.includes("REGOLA-PROGETTO"), "il livello progetto sta già nel prompt");
+  assert.ok(first.indexOf("RULE-SRC") < first.indexOf("const a = 1;"), "before the content");
+  assert.ok(!first.includes("RULE-PROJECT"), "the project level is already in the prompt");
   assert.equal(await call(c, "read_file", { path: "src/a.ts" }), "const a = 1;\nconst needle = 2;\n");
 });
 
-test("read_file: un altro agente ha il suo contesto e rivede le regole", async () => {
+test("read_file: another agent has its own context and sees the rules again", async () => {
   const c = fresh();
   await call(c, "read_file", { path: "src/a.ts" });
   assert.ok((await call(c, "read_file", { path: "src/a.ts" }, AGENT.id)).includes(BLOCK));
 });
 
-test("read_file: file senza regole, o fuori dal workspace, resta com'è", async () => {
+test("read_file: a file without rules, or outside the workspace, stays as is", async () => {
   const c = fresh();
   assert.equal(await call(c, "read_file", { path: "lib/b.ts" }), "const b = 1;\n");
   const outside = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-out-")), "x.txt");
   fs.mkdirSync(path.dirname(outside), { recursive: true });
-  fs.writeFileSync(path.join(path.dirname(outside), "MIKROBO.md"), "FUORI");
-  fs.writeFileSync(outside, "ciao");
-  assert.equal(await call(c, "read_file", { path: outside }), "ciao");
+  fs.writeFileSync(path.join(path.dirname(outside), "MIKROBO.md"), "OUTSIDE");
+  fs.writeFileSync(outside, "hello");
+  assert.equal(await call(c, "read_file", { path: outside }), "hello");
 });
 
-test("read_file: una lettura che fallisce non consuma le regole", async () => {
+test("read_file: a failed read does not consume the rules", async () => {
   const c = fresh();
-  await assert.rejects(call(c, "read_file", { path: "src/non-esiste.ts" }));
+  await assert.rejects(call(c, "read_file", { path: "src/missing.ts" }));
   assert.ok((await call(c, "read_file", { path: "src/a.ts" })).includes(BLOCK));
 });
 
-test("read_file: le regole restano in testa e il rimando a offset in fondo anche con un file lungo", async () => {
-  put("src/lungo.txt", Array.from({ length: 800 }, (_, i) => `riga ${i + 1}`).join("\n"));
-  const out = await call(fresh(), "read_file", { path: "src/lungo.txt" });
+test("read_file: rules stay at the top and the offset pointer at the end even with a long file", async () => {
+  put("src/long.txt", Array.from({ length: 800 }, (_, i) => `line ${i + 1}`).join("\n"));
+  const out = await call(fresh(), "read_file", { path: "src/long.txt" });
   assert.ok(out.startsWith(CONFLICT_NOTE) && out.includes(BLOCK));
-  assert.ok(out.endsWith("[righe 1-500 di 800: usa offset=501 per continuare]"));
+  assert.ok(out.endsWith("[lines 1-500 of 800: use offset=501 to continue]"));
 });
 
-test("read_file: un file enorme non taglia le regole", async () => {
-  put("src/enorme.txt", "x".repeat(100_000));
-  const out = await call(fresh(), "read_file", { path: "src/enorme.txt", limit: 1 });
+test("read_file: a huge file does not cut the rules", async () => {
+  put("src/huge.txt", "x".repeat(100_000));
+  const out = await call(fresh(), "read_file", { path: "src/huge.txt", limit: 1 });
   assert.ok(out.startsWith(CONFLICT_NOTE) && out.includes(BLOCK));
 });
 
-test("edit_file e write_file: creare o modificare un file mostra le regole della sua cartella", async () => {
+test("edit_file and write_file: creating or editing a file shows the rules of its folder", async () => {
   const c = fresh();
-  const created = await call(c, "write_file", { path: "src/nuovo/n.ts", content: "x" });
-  assert.ok(created.includes(BLOCK) && created.endsWith('File "src/nuovo/n.ts" creato'));
-  assert.equal(fs.readFileSync(path.join(ws, "src/nuovo/n.ts"), "utf-8"), "x", "il file contiene solo il suo contenuto");
+  const created = await call(c, "write_file", { path: "src/new/n.ts", content: "x" });
+  assert.ok(created.includes(BLOCK) && created.endsWith('File "src/new/n.ts" created'));
+  assert.equal(fs.readFileSync(path.join(ws, "src/new/n.ts"), "utf-8"), "x", "the file holds only its content");
 
   const c2 = fresh();
   const edited = await call(c2, "edit_file", { path: "src/a.ts", old_text: "needle = 2", new_text: "needle = 3" });
-  assert.ok(edited.includes(BLOCK) && edited.endsWith('File "src/a.ts" modificato'));
+  assert.ok(edited.includes(BLOCK) && edited.endsWith('File "src/a.ts" edited'));
   assert.equal(fs.readFileSync(path.join(ws, "src/a.ts"), "utf-8"), "const a = 1;\nconst needle = 3;\n");
 
   const c3 = fresh();
   const made = await call(c3, "edit_file", { path: "src/e/e.ts", old_text: "", new_text: "y" });
-  assert.ok(made.includes(BLOCK) && made.endsWith('creato'));
+  assert.ok(made.includes(BLOCK) && made.endsWith('created'));
   fs.writeFileSync(path.join(ws, "src/a.ts"), "const a = 1;\nconst needle = 2;\n");
 });
 
-test("edit_file: un errore non mostra né consuma le regole", async () => {
+test("edit_file: an error neither shows nor consumes the rules", async () => {
   const c = fresh();
-  await assert.rejects(call(c, "edit_file", { path: "src/a.ts", old_text: "assente", new_text: "x" }));
+  await assert.rejects(call(c, "edit_file", { path: "src/a.ts", old_text: "absent", new_text: "x" }));
   assert.ok((await call(c, "read_file", { path: "src/a.ts" })).includes(BLOCK));
 });
 
-test("list_files e search_files: valgono come lettura della cartella", async () => {
+test("list_files and search_files: count as reading the folder", async () => {
   const listed = await call(fresh(), "list_files", { path: "src" });
   assert.ok(listed.startsWith(CONFLICT_NOTE) && listed.includes(BLOCK) && listed.includes("a.ts"));
 
   const found = await call(fresh(), "search_files", { pattern: "needle", path: "src" });
   assert.ok(found.startsWith(CONFLICT_NOTE) && found.includes(BLOCK) && found.includes("src/a.ts:2:const needle"));
 
-  const none = await call(fresh(), "search_files", { pattern: "inesistente-xyz", path: "src" });
-  assert.ok(none.includes(BLOCK) && none.endsWith("Nessun risultato"));
+  const none = await call(fresh(), "search_files", { pattern: "nonexistent-xyz", path: "src" });
+  assert.ok(none.includes(BLOCK) && none.endsWith("No results"));
 
-  fs.mkdirSync(path.join(ws, "src", "vuota"), { recursive: true });
-  const empty = await call(fresh(), "list_files", { path: "src/vuota" });
-  assert.ok(empty.includes(BLOCK) && empty.endsWith("Cartella vuota"));
+  fs.mkdirSync(path.join(ws, "src", "empty"), { recursive: true });
+  const empty = await call(fresh(), "list_files", { path: "src/empty" });
+  assert.ok(empty.includes(BLOCK) && empty.endsWith("Empty folder"));
 });
 
-test("list_files e search_files dalla radice del progetto non aggiungono regole", async () => {
-  assert.ok(!(await call(fresh(), "list_files", {})).includes("[regole:"));
-  assert.ok(!(await call(fresh(), "search_files", { pattern: "needle" })).includes("[regole:"));
+test("list_files and search_files from the project root add no rules", async () => {
+  assert.ok(!(await call(fresh(), "list_files", {})).includes("[rules:"));
+  assert.ok(!(await call(fresh(), "search_files", { pattern: "needle" })).includes("[rules:"));
 });
 
-test("delete_file non porta regole e non le consuma", async () => {
-  put("src/da-togliere.ts", "x");
+test("delete_file brings no rules and does not consume them", async () => {
+  put("src/to-remove.ts", "x");
   const c = fresh();
-  assert.ok(!(await call(c, "delete_file", { path: "src/da-togliere.ts" })).includes("[regole:"));
+  assert.ok(!(await call(c, "delete_file", { path: "src/to-remove.ts" })).includes("[rules:"));
   assert.ok((await call(c, "read_file", { path: "src/a.ts" })).includes(BLOCK));
 });
 
-test("le descrizioni dei tool su file dichiarano il comportamento", () => {
+test("file tool descriptions declare the behaviour", () => {
   for (const name of ["read_file", "write_file", "edit_file", "list_files", "search_files"]) {
     assert.ok(files[name].function.description?.includes(RULES_TOOL_NOTE), name);
   }

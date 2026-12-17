@@ -5,35 +5,35 @@ import { Command } from "./models.js";
 
 export const tabs: Command = {
   name: "tabs",
-  description: "Elenca le tab (conversazioni in parallelo), aprine una nuova o chiudine una",
-  usage: "/tabs [new [sessione] | close [id]]",
+  description: "List the tabs (parallel conversations), open a new one or close one",
+  usage: "/tabs [new [session] | close [id]]",
   details: [
-    "`/tabs`: tab aperte, con sessione e titolo",
-    "`/tabs new`: apre una tab con una sessione nuova; `/tabs new <sessione>` riprende una sessione in una nuova tab",
-    "`/tabs close [id]`: chiude la tab indicata (o questa); l'ultima tab non si chiude",
+    "`/tabs`: open tabs, with session and title",
+    "`/tabs new`: opens a tab with a new session; `/tabs new <session>` resumes a session in a new tab",
+    "`/tabs close [id]`: closes the given tab (or this one); the last tab cannot be closed",
   ],
   async run(args, { conversation }) {
     const [first, second] = args.trim().split(/\s+/);
 
     if (first === "new") {
-      if (!second) return `Nuova tab ${openConversation().tabId}: passa a quella nella pagina.`;
+      if (!second) return `New tab ${openConversation().tabId}: switch to it in the page.`;
       const resumed = readSession(second);
       if (typeof resumed === "string") return resumed;
       const { config, note } = await resumableConfig(resumed);
       const owner = sessionOpenIn(resumed.id);
-      if (owner) return `La sessione ${resumed.id} è già aperta nella tab ${owner.tabId}.`;
-      return `Nuova tab ${openConversation(resumed.id, resumed.messages, config).tabId} con la sessione ${resumed.id}.${note}`;
+      if (owner) return `Session ${resumed.id} is already open in tab ${owner.tabId}.`;
+      return `New tab ${openConversation(resumed.id, resumed.messages, config).tabId} with session ${resumed.id}.${note}`;
     }
 
     if (first === "close") {
       const target = second ? [...conversations.values()].find((c) => c.tabId.startsWith(second)) : conversation;
-      if (!target) return `Tab non trovata: ${second}`;
-      return closeConversation(target) ? `Tab ${target.tabId} chiusa.` : "Non posso chiudere l'ultima tab.";
+      if (!target) return `Tab not found: ${second}`;
+      return closeConversation(target) ? `Tab ${target.tabId} closed.` : "Cannot close the last tab.";
     }
 
-    if (first) return "Usa `/tabs`, `/tabs new [sessione]` o `/tabs close [id]`.";
+    if (first) return "Use `/tabs`, `/tabs new [session]` or `/tabs close [id]`.";
     return [...conversations.values()]
-      .map((c) => `- \`${c.tabId}\` · sessione \`${c.sessionId}\` · ${c.title || "(vuota)"}${c === conversation ? " (questa)" : ""}${c.busy ? " · al lavoro" : ""}`)
+      .map((c) => `- \`${c.tabId}\` · session \`${c.sessionId}\` · ${c.title || "(empty)"}${c === conversation ? " (this one)" : ""}${c.busy ? " · working" : ""}`)
       .join("\n");
   },
 };

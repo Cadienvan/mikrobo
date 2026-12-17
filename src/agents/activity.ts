@@ -36,22 +36,22 @@ const DATA_MAX_CHARS = 20_000;
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
-// Gli argomenti dei tool (es. il contenuto di un file) restano interi più a lungo del testo, perché la pagina li mostra espandibili.
+// Tool arguments (e.g. a file's content) stay whole longer than the text, because the page shows them as expandable.
 function clipData(data: Record<string, unknown>): Record<string, unknown> {
   return JSON.parse(JSON.stringify(data, (_key, value) => (typeof value === "string" ? clip(value, DATA_MAX_CHARS) : value)));
 }
 
-// Un solo punto di uscita: l'evento va nel file della sessione e alle pagine web collegate.
+// A single exit point: the event goes to the session file and to the connected web pages.
 function record(event: ActivityEvent): void {
   const conversation = current();
-  // Dopo un cambio di sessione gli agenti fermati stanno ancora chiudendo: i loro ultimi eventi non sono della sessione nuova.
+  // After a session switch the stopped agents are still shutting down: their last events do not belong to the new session.
   if (event.agent !== MAIN_AGENT_ID && !conversation.agents.has(event.agent)) return;
   fs.appendFileSync(sessionFile(conversation.sessionId), JSON.stringify(event) + "\n");
   publish({ type: "event", conversation, event });
   stateChanged();
 }
 
-// Il dialogo resta intero: si copia dalla pagina e si ripristina con /session.
+// The dialogue stays whole: it is copied from the page and restored with /session.
 const DIALOGUE: ActivityKind[] = ["user", "assistant", "answer"];
 
 export function emit(

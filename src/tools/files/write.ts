@@ -26,6 +26,6 @@ export default defineTool({
     const existed = await fs.access(target).then(() => true, () => false);
     await fs.mkdir(nodePath.dirname(target), { recursive: true });
     await fs.writeFile(target, content);
-    return withRules(agentId, target, `File "${path}" ${existed ? "sovrascritto" : "creato"}`);
+    return withRules(agentId, target, `File "${path}" ${existed ? "overwritten" : "created"}`);
   },
 });

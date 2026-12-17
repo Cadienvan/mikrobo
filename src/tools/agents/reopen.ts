@@ -18,16 +18,16 @@ export default defineTool({
   },
   exec: async ({ id, task }, { signal }) => {
     const target = getSubAgent(id);
-    if (!target) throw new Error(`L'agente "${id}" non esiste`);
-    if (isActive(target)) throw new Error(`L'agente "${id}" sta ancora lavorando: per scrivergli usa agent_send`);
-    if (target.status === "killed") throw new Error(`L'agente "${id}" è stato fermato e non si può riaprire: se serve, creane uno nuovo`);
-    if (!task?.trim()) throw new Error("Indica il nuovo lavoro in task");
+    if (!target) throw new Error(`Agent "${id}" does not exist`);
+    if (isActive(target)) throw new Error(`Agent "${id}" is still working: use agent_send to write to it`);
+    if (target.status === "killed") throw new Error(`Agent "${id}" was stopped and cannot be reopened: spawn a new one if needed`);
+    if (!task?.trim()) throw new Error("Put the new work in task");
 
     target.controller = new AbortController();
     setStatus(target, "running");
     await sendMessage(id, "to-sub", MAIN_AGENT_ID, id, task, "reopen");
     if (signal.aborted) target.controller.abort();
     void runSubAgent(target);
-    return `Agente ${id} riaperto: il nuovo risultato arriverà come messaggio`;
+    return `Agent ${id} reopened: the new result will arrive as a message`;
   },
 });

@@ -1,5 +1,5 @@
 export const PAGE = /* html */ String.raw`<!doctype html>
-<html lang="it">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>MIKROBO</title>
@@ -230,49 +230,49 @@ export const PAGE = /* html */ String.raw`<!doctype html>
 <div class="top">
   <h1>MIKROBO</h1>
   <span id="workspace"></span>
-  <button id="sid" title="Copia l'ID della sessione">sessione <code id="sidv">…</code></button>
+  <button id="sid" title="Copy the session ID">session <code id="sidv">…</code></button>
   <div id="todoMain" class="todo" hidden><div class="bar"><div class="fill"></div></div><span></span></div>
   <div id="ctx"><div class="bar"><div class="fill"></div></div><span></span></div>
-  <span id="offline" role="status" hidden>Connessione persa, riprovo…</span>
+  <span id="offline" role="status" hidden>Connection lost, retrying…</span>
   <span class="spacer"></span>
-  <button id="net" class="pill off" title="Accesso a internet per bash e run_code (clic per cambiare). Non riguarda web_fetch, che chiede l'approvazione per dominio, né i modelli cloud"></button>
-  <button id="btn-models" title="Modello ed effort per questa tab e per i tre tier">Modelli</button>
-  <button id="btn-schedules" title="Prompt pianificati: stato, cadenza ed esecuzioni">Schedule</button>
-  <button id="btn-history" title="Sessioni precedenti">Storico</button>
+  <button id="net" class="pill off" title="Internet access for bash and run_code (click to toggle). Does not affect web_fetch, which asks for approval per domain, nor cloud models"></button>
+  <button id="btn-models" title="Model and effort for this tab and for the three tiers">Models</button>
+  <button id="btn-schedules" title="Scheduled prompts: status, cadence and runs">Schedules</button>
+  <button id="btn-history" title="Previous sessions">History</button>
 </div>
-<nav id="tabbar"><div id="tabs"></div><button id="newtab" title="Nuova conversazione in parallelo">+</button></nav>
+<nav id="tabbar"><div id="tabs"></div><button id="newtab" title="New parallel conversation">+</button></nav>
 <div class="layout">
   <section class="chat">
     <div id="main"></div>
     <div id="asks"><button id="accept-all" hidden></button><div id="questions"></div><div id="approvals"></div></div>
-    <div id="notice" role="status" hidden><div class="md"></div><button type="button" title="Chiudi l'avviso" aria-label="Chiudi l'avviso">×</button></div>
+    <div id="notice" role="status" hidden><div class="md"></div><button type="button" title="Dismiss notice" aria-label="Dismiss notice">×</button></div>
     <div id="queued"></div>
-    <form id="composer"><textarea id="input" rows="1" placeholder="Scrivi un messaggio o /comando (/help). Invio per inviare, Maiusc+Invio per andare a capo"></textarea><button type="button" id="stop" title="Interrompe la risposta in corso; i sub-agent continuano" hidden>Stop</button><button type="submit">Invia</button></form>
+    <form id="composer"><textarea id="input" rows="1" placeholder="Type a message or /command (/help). Enter to send, Shift+Enter for a new line"></textarea><button type="button" id="stop" title="Stops the current reply; sub-agents keep going" hidden>Stop</button><button type="submit">Send</button></form>
   </section>
   <aside>
-    <h2>Agenti</h2>
-    <div id="active"><p class="empty">Nessun agente attivo</p></div>
-    <details class="done" id="done" hidden><summary>Completati (<span id="doneCount">0</span>)</summary><div id="doneList"></div></details>
+    <h2>Agents</h2>
+    <div id="active"><p class="empty">No active agents</p></div>
+    <details class="done" id="done" hidden><summary>Completed (<span id="doneCount">0</span>)</summary><div id="doneList"></div></details>
   </aside>
 </div>
 
 <dialog id="dlg-history">
-  <h3>Storico sessioni</h3>
+  <h3>Session history</h3>
   <div id="sessions"></div>
-  <div class="dlg-foot"><span>Da chat: /session [id|new], /tabs</span><span><button id="new-session">Nuova sessione</button> <button class="close">Chiudi</button></span></div>
+  <div class="dlg-foot"><span>From chat: /session [id|new], /tabs</span><span><button id="new-session">New session</button> <button class="close">Close</button></span></div>
 </dialog>
 
 <dialog id="dlg-schedules">
-  <h3>Schedule</h3>
+  <h3>Schedules</h3>
   <p id="sched-error" role="alert" hidden></p>
   <div id="schedules"></div>
-  <div class="dlg-foot"><span>Da chat: /schedule (dettagli con /help)</span><button class="close">Chiudi</button></div>
+  <div class="dlg-foot"><span>From chat: /schedule (details with /help)</span><button class="close">Close</button></div>
 </dialog>
 
 <dialog id="dlg-models">
-  <h3>Modelli ed effort</h3>
-  <table class="cfg"><thead><tr><th></th><th>Modello</th><th>Effort</th></tr></thead><tbody id="cfg"></tbody></table>
-  <div class="dlg-foot"><span id="cfg-note">Le modifiche si applicano subito. Da chat: /model, /effort</span><button class="close">Chiudi</button></div>
+  <h3>Models and effort</h3>
+  <table class="cfg"><thead><tr><th></th><th>Model</th><th>Effort</th></tr></thead><tbody id="cfg"></tbody></table>
+  <div class="dlg-foot"><span id="cfg-note">Changes apply immediately. From chat: /model, /effort</span><button class="close">Close</button></div>
 </dialog>
 
 <div id="picker" popover></div>
@@ -289,9 +289,9 @@ export const PAGE = /* html */ String.raw`<!doctype html>
   const totals = { input: 0, output: 0 };
   const FINISHED = ["finished", "error", "killed"];
   const partials = new Map();
-  const STATUS_LABELS = { running: "al lavoro…", idle: "aspetta main", finished: "concluso", error: "errore", killed: "fermato" };
-  const MESSAGE_TYPES = { question: " · domanda", result: " · risultato finale", error: " · errore", reopen: " · nuovo lavoro" };
-  const ANSWER_VIA = { recommended: " · consigliata", auto: " · consigliata, in automatico" };
+  const STATUS_LABELS = { running: "working…", idle: "waiting for main", finished: "finished", error: "error", killed: "stopped" };
+  const MESSAGE_TYPES = { question: " · question", result: " · final result", error: " · error", reopen: " · new work" };
+  const ANSWER_VIA = { recommended: " · recommended", auto: " · recommended, automatic" };
   let session = null;
   let replaying = false;
   let tab = location.hash.slice(1);
@@ -381,13 +381,13 @@ export const PAGE = /* html */ String.raw`<!doctype html>
 
 
   function copyButton(getText) {
-    const b = el("button", "copy", "Copia");
+    const b = el("button", "copy", "Copy");
     b.type = "button";
     b.addEventListener("click", async () => {
       const ok = await navigator.clipboard.writeText(getText()).then(() => true, () => false);
-      b.textContent = ok ? "Copiato" : "Copia non riuscita";
+      b.textContent = ok ? "Copied" : "Copy failed";
       b.classList.toggle("done", ok);
-      setTimeout(() => { b.textContent = "Copia"; b.classList.remove("done"); }, 1200);
+      setTimeout(() => { b.textContent = "Copy"; b.classList.remove("done"); }, 1200);
     });
     return b;
   }
@@ -421,7 +421,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     return row;
   }
 
-  // Ogni output di codice sta in un blocco pre > code.
+  // Every code output sits in a pre > code block.
   function codeBlock(text, caption) {
     const box = el("div");
     if (caption) box.append(el("div", "caption", caption));
@@ -454,12 +454,12 @@ export const PAGE = /* html */ String.raw`<!doctype html>
       case "run_code": return "Run " + a.runner + " " + a.target;
       case "agent_spawn": return "Spawn agent" + (a.tier ? " (" + a.tier + ")" : "");
       case "agent_send": return "Message → " + a.to;
-      case "agent_reopen": return "Riapre " + a.id;
+      case "agent_reopen": return "Reopen " + a.id;
       case "agent_kill": return "Stop " + a.id;
       case "agent_list": return "List agents";
       case "models_list": return "List models";
       case "web_fetch": return "Web: " + clip(String(a.url || ""), 90);
-      case "question": return "Domanda: " + clip(String(a.text || ""), 90);
+      case "question": return "Question: " + clip(String(a.text || ""), 90);
       case "sleep": return "Sleep " + a.seconds + "s";
       default: return name;
     }
@@ -467,18 +467,18 @@ export const PAGE = /* html */ String.raw`<!doctype html>
 
   function toolBody(name, a, body) {
     if (name === "edit_file") {
-      if (a.old_text) body.append(codeBlock(a.old_text, "Sostituisce"), codeBlock(a.new_text, "Con"));
-      else body.append(codeBlock(a.new_text, "Contenuto"));
-    } else if (name === "write_file") body.append(codeBlock(a.content, "Contenuto"));
-    else if (name === "bash") body.append(codeBlock(a.command, "Comando"));
-    else if (Object.keys(a).length) body.append(codeBlock(JSON.stringify(a, null, 2), "Argomenti"));
+      if (a.old_text) body.append(codeBlock(a.old_text, "Replace"), codeBlock(a.new_text, "With"));
+      else body.append(codeBlock(a.new_text, "Content"));
+    } else if (name === "write_file") body.append(codeBlock(a.content, "Content"));
+    else if (name === "bash") body.append(codeBlock(a.command, "Command"));
+    else if (Object.keys(a).length) body.append(codeBlock(JSON.stringify(a, null, 2), "Arguments"));
   }
 
   function addTool(container, e) {
     const data = e.data || {};
     const args = data.args || {};
     const row = collapsible(data.call ? describeTool(e.text, args) : clip(e.text, 120));
-    row.state.textContent = "in corso…";
+    row.state.textContent = "running…";
     if (data.call) { toolBody(e.text, args, row.body); calls.set(e.agent + ":" + data.call, row); }
     else row.body.append(codeBlock(e.text));
     appendTo(container, row.det);
@@ -488,9 +488,9 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     const data = e.data || {};
     const row = calls.get(e.agent + ":" + data.call);
     if (!row) return;
-    row.state.textContent = data.error ? "errore" : "✓";
+    row.state.textContent = data.error ? "error" : "✓";
     row.state.className = "tool-state " + (data.error ? "err" : "ok");
-    row.body.append(codeBlock(e.text, "Risultato"));
+    row.body.append(codeBlock(e.text, "Result"));
   }
 
   function appendTo(container, node) {
@@ -522,7 +522,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     thinkingEls.set(container, node);
   }
 
-  // Testo in arrivo: si ridisegna al massimo una volta per frame; l'evento "assistant" finale lo sostituisce.
+  // Incoming text: redrawn at most once per frame; the final "assistant" event replaces it.
   function addDelta(agent, text) {
     const entry = agents.get(agent);
     if (agent !== "main" && !entry) return;
@@ -563,12 +563,12 @@ export const PAGE = /* html */ String.raw`<!doctype html>
   const ctxEl = document.getElementById("ctx");
   function renderContext(ctx) {
     const ratio = Math.min(ctx.used / ctx.total, 1);
-    const n = (v) => v.toLocaleString("it-IT");
+    const n = (v) => v.toLocaleString("en-US");
     ctxEl.className = ratio >= .95 ? "full" : ratio >= .8 ? "high" : "";
     ctxEl.querySelector(".fill").style.width = ratio * 100 + "%";
-    ctxEl.querySelector("span").textContent = "contesto " + Math.round(ratio * 100) + "%";
-    ctxEl.title = n(ctx.used) + " / " + n(ctx.total) + " token" + (ctx.estimated ? " (stima)" : "") +
-      "\nTotale sessione, agenti inclusi: " + n(totals.input) + " in · " + n(totals.output) + " out";
+    ctxEl.querySelector("span").textContent = "context " + Math.round(ratio * 100) + "%";
+    ctxEl.title = n(ctx.used) + " / " + n(ctx.total) + " token" + (ctx.estimated ? " (estimate)" : "") +
+      "\nSession total, agents included: " + n(totals.input) + " in · " + n(totals.output) + " out";
   }
 
   const SYMBOLS = { pending: "[ ]", doing: "[~]", done: "[x]" };
@@ -611,10 +611,10 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     todo.firstChild.append(el("div", "fill"));
     header.append(todo);
     const detail = el("div", "detail");
-    const stop = el("button", "", "Ferma");
+    const stop = el("button", "", "Stop");
     stop.addEventListener("click", () => api("/api/agents/kill", { id }).catch(() => {}));
     const log = el("div", "log");
-    detail.append(codeBlock(prompt || "", "Compito"), stop, log);
+    detail.append(codeBlock(prompt || "", "Task"), stop, log);
     card.append(header, detail);
     header.addEventListener("click", () => card.classList.toggle("open"));
     activeEl.prepend(card);
@@ -625,14 +625,14 @@ export const PAGE = /* html */ String.raw`<!doctype html>
 
   function refreshAgent(entry) {
     const done = FINISHED.includes(entry.status);
-    entry.state.textContent = entry.status === "running" && entry.thinking ? "sta pensando…" : STATUS_LABELS[entry.status] || entry.status;
+    entry.state.textContent = entry.status === "running" && entry.thinking ? "thinking…" : STATUS_LABELS[entry.status] || entry.status;
     entry.card.className = "agent " + entry.status + (entry.card.classList.contains("open") ? " open" : "");
     entry.stop.hidden = done;
     if (done && entry.card.parentElement !== doneList) {
       doneList.prepend(entry.card);
       doneEl.hidden = false;
       document.getElementById("doneCount").textContent = String(doneList.children.length);
-      if (!activeEl.children.length) activeEl.append(el("p", "empty", "Nessun agente attivo"));
+      if (!activeEl.children.length) activeEl.append(el("p", "empty", "No active agents"));
     } else if (!done && entry.card.parentElement === doneList) {
       activeEl.querySelector(".empty")?.remove();
       activeEl.prepend(entry.card);
@@ -654,9 +654,9 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     if (e.kind === "answer") {
       main.querySelector(".welcome")?.remove();
       const asked = messageRow("assistant", e.data.question);
-      asked.prepend(el("div", "author", e.agent + " ha chiesto"));
+      asked.prepend(el("div", "author", e.agent + " asked"));
       const given = messageRow("user", e.text);
-      given.prepend(el("div", "author", "Risposta a " + e.agent + (ANSWER_VIA[e.data.via] || "")));
+      given.prepend(el("div", "author", "Answer to " + e.agent + (ANSWER_VIA[e.data.via] || "")));
       appendTo(main, asked);
       return appendTo(main, given);
     }
@@ -711,7 +711,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     } catch { restore(); }
   }
 
-  // Risposta di un comando che non entra nella conversazione: vive solo qui.
+  // Reply to a command that does not enter the conversation: it lives only here.
   const noticeEl = document.getElementById("notice");
   let noticeTimer = 0;
   function hideNotice() { clearTimeout(noticeTimer); noticeEl.hidden = true; }
@@ -738,7 +738,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); send(); }
   });
 
-  // Ogni domanda è un nodo a sé: l'arrivo di un'altra non cancella la risposta che si sta scrivendo.
+  // Each question is its own node: a new one arriving does not wipe the answer being typed.
   const questionsEl = document.getElementById("questions");
   const PLACEHOLDER = input.placeholder;
   let openQuestions = [];
@@ -750,11 +750,11 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     box.dataset.agent = q.agent;
     const text = el("div", "md");
     setMarkdown(text, q.text);
-    box.append(el("div", "who", q.agent + " ti chiede"), text);
+    box.append(el("div", "who", q.agent + " asks you"), text);
     const reply = (body) => api("/api/answer", { ids: [q.id], ...body }).catch(() => {});
     const choices = el("div", "choices");
     const rec = el("button", "rec", q.recommended);
-    rec.append(el("small", "", "consigliata"));
+    rec.append(el("small", "", "recommended"));
     rec.addEventListener("click", () => reply({ recommended: true }));
     choices.append(rec);
     for (const option of q.options) {
@@ -764,18 +764,18 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     }
     const form = el("form");
     const field = el("input");
-    field.placeholder = "Scrivi un'altra risposta, o Invio per la consigliata";
-    field.setAttribute("aria-label", "Risposta a " + q.agent);
-    form.append(field, el("button", "", "Rispondi"));
+    field.placeholder = "Type another answer, or Enter for the recommended one";
+    field.setAttribute("aria-label", "Answer to " + q.agent);
+    form.append(field, el("button", "", "Answer"));
     form.addEventListener("submit", (ev) => { ev.preventDefault(); reply(field.value.trim() ? { text: field.value } : { recommended: true }); });
     const foot = el("div", "foot");
-    const rest = el("button", "rest", "Usa le consigliate fino a fine turno");
-    rest.title = "Accetta questa e le prossime domande di " + q.agent + " in questo turno. Le approvazioni continuano a chiedere.";
+    const rest = el("button", "rest", "Use recommended answers until end of turn");
+    rest.title = "Accept this and the next questions from " + q.agent + " in this turn. Approvals still ask.";
     rest.addEventListener("click", () => reply({ recommended: true, restOfTurn: true }));
     foot.append(rest);
-    if (q.agent === "main") foot.append(el("span", "", "Puoi rispondere anche dal campo in basso."));
+    if (q.agent === "main") foot.append(el("span", "", "You can also answer from the field below."));
     box.append(choices);
-    if (q.reason) box.append(el("div", "reason", "Perché: " + q.reason));
+    if (q.reason) box.append(el("div", "reason", "Why: " + q.reason));
     box.append(form, foot);
     return box;
   }
@@ -789,8 +789,8 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     questionsEl.append(...added.map(questionBox));
     if (added.length && stick) main.scrollTop = main.scrollHeight;
     acceptAll.hidden = list.length < 2;
-    acceptAll.textContent = "Accetta tutte le consigliate (" + list.length + ")";
-    input.placeholder = list.some((q) => q.agent === "main") ? "Rispondi alla domanda di main" : PLACEHOLDER;
+    acceptAll.textContent = "Accept all recommended (" + list.length + ")";
+    input.placeholder = list.some((q) => q.agent === "main") ? "Answer main's question" : PLACEHOLDER;
   }
 
   function showAsk(agent) {
@@ -802,12 +802,12 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     (box.querySelector("input") || box.querySelector("button"))?.focus({ preventScroll: true });
   }
 
-  // La card dice che l'agente è fermo ad aspettare l'utente, e porta alla richiesta.
+  // The card says the agent is stuck waiting for the user, and links to the request.
   function renderWaiting(questions, approvals) {
     const asking = new Set(questions.map((q) => q.agent));
     const approving = new Set(approvals.map((p) => p.agent));
     for (const entry of agents.values()) {
-      const label = asking.has(entry.id) ? "aspetta una risposta" : approving.has(entry.id) ? "aspetta un'approvazione" : "";
+      const label = asking.has(entry.id) ? "waiting for an answer" : approving.has(entry.id) ? "waiting for approval" : "";
       entry.wait.hidden = !label;
       entry.wait.textContent = label;
       entry.state.hidden = !!label;
@@ -823,10 +823,10 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     approvalsEl.replaceChildren(...list.map((p) => {
       const box = el("div", "approval");
       box.dataset.agent = p.agent;
-      box.append(el("strong", "", p.agent + " chiede di " + p.title));
+      box.append(el("strong", "", p.agent + " asks to " + p.title));
       if (p.detail) box.append(codeBlock(p.detail));
       const answer = (value) => () => api("/api/approve", { id: p.id, answer: value }).catch(() => {});
-      for (const [value, label, cls] of [["yes", "Sì", "yes"], ["no", "No", "no"], ["always", "Sì, sempre (sessione)", ""]]) {
+      for (const [value, label, cls] of [["yes", "Yes", "yes"], ["no", "No", "no"], ["always", "Yes, always (this session)", ""]]) {
         if (value === "always" && !p.allowAlways) continue;
         const button = el("button", cls, label);
         button.type = "button";
@@ -842,14 +842,14 @@ export const PAGE = /* html */ String.raw`<!doctype html>
   function renderWorkspace(path) {
     const name = path.split("/").filter(Boolean).pop() || path;
     workspaceEl.textContent = name;
-    workspaceEl.title = "Cartella di lavoro: " + path;
+    workspaceEl.title = "Workspace: " + path;
     document.title = name + " · MIKROBO";
   }
 
   const netEl = document.getElementById("net");
   function renderNetwork(on) {
     networkOn = on;
-    netEl.textContent = on ? "rete comandi ON" : "rete comandi OFF";
+    netEl.textContent = on ? "command network ON" : "command network OFF";
     netEl.className = "pill " + (on ? "on" : "off");
   }
   netEl.addEventListener("click", () => api("/api/network", { on: !networkOn }).then((r) => renderNetwork(r.network)).catch(() => {}));
@@ -857,7 +857,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
   document.getElementById("sid").addEventListener("click", () => {
     navigator.clipboard?.writeText(session || "");
     const v = document.getElementById("sidv");
-    v.textContent = "copiato";
+    v.textContent = "copied";
     setTimeout(() => { v.textContent = session; }, 900);
   });
 
@@ -872,19 +872,19 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     const list = document.getElementById("sessions");
     list.replaceChildren(...(body.sessions.length ? body.sessions.map((s) => {
       const b = el("button", "sess" + (s.id === body.current ? " current" : ""));
-      b.append(el("code", "", s.id), el("span", "when", new Date(s.startedAt).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" })), el("span", "", s.turns + " turni · " + s.preview + (s.openIn ? " (tab " + s.openIn + ")" : "")));
+      b.append(el("code", "", s.id), el("span", "when", new Date(s.startedAt).toLocaleString("en-US", { dateStyle: "short", timeStyle: "short" })), el("span", "", s.turns + " turns · " + s.preview + (s.openIn ? " (tab " + s.openIn + ")" : "")));
       b.addEventListener("click", () => { dlgHistory.close(); if (s.openIn && s.openIn !== tab) switchTab(s.openIn); else if (s.id !== body.current) send("/session " + s.id); });
       return b;
-    }) : [el("p", "empty", "Nessuna sessione precedente.")]));
+    }) : [el("p", "empty", "No previous sessions.")]));
     dlgHistory.showModal();
   });
   document.getElementById("new-session").addEventListener("click", () => { dlgHistory.close(); send("/session new"); });
 
   const dlgSchedules = document.getElementById("dlg-schedules");
   const schedError = document.getElementById("sched-error");
-  const SCHEDULE_STATUS = { active: "attivo", paused: "sospeso", done: "concluso" };
-  const OUTCOMES = { ok: "ok", error: "errore", stopped: "interrotta", limit: "limite di passi", running: "in corso" };
-  const when = (at) => new Date(at).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "medium" });
+  const SCHEDULE_STATUS = { active: "active", paused: "paused", done: "done" };
+  const OUTCOMES = { ok: "ok", error: "error", stopped: "stopped", limit: "step limit", running: "running" };
+  const when = (at) => new Date(at).toLocaleString("en-US", { dateStyle: "short", timeStyle: "medium" });
   function schedFail(message) {
     schedError.innerHTML = inline(message || "");
     schedError.hidden = !message;
@@ -892,7 +892,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
   }
 
   async function callSchedules(path, body) {
-    const res = await api(path, body).catch(() => ({ error: "server non raggiungibile" }));
+    const res = await api(path, body).catch(() => ({ error: "server unreachable" }));
     schedFail(res.error);
     return res.error ? null : res;
   }
@@ -913,7 +913,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     const line = el("div", "line");
     const seconds = r.endedAt ? Math.round((r.endedAt - r.startedAt) / 1000) : null;
     line.append(el("strong", "", "#" + r.n), el("span", "", when(r.startedAt)), el("span", "status", OUTCOMES[r.outcome] + (seconds === null ? "" : " · " + seconds + "s")));
-    if (r.session) line.append(action("Apri la sessione", async () => {
+    if (r.session) line.append(action("Open session", async () => {
       const res = await callSchedules("/api/tabs/new", { session: r.session });
       if (res) { dlgSchedules.close(); switchTab(res.tab); }
     }));
@@ -931,21 +931,21 @@ export const PAGE = /* html */ String.raw`<!doctype html>
   function scheduleRow(s) {
     const box = el("div", "sched");
     const head = el("div", "line");
-    head.append(el("code", "", s.id), el("span", "status " + (s.running ? "running" : s.status), SCHEDULE_STATUS[s.status] + (s.running ? ", in corso" : "")));
+    head.append(el("code", "", s.id), el("span", "status " + (s.running ? "running" : s.status), SCHEDULE_STATUS[s.status] + (s.running ? ", running" : "")));
     if (s.autoDestroy) head.append(el("span", "tier custom", "auto-destroy"));
     if (s.reuseTab) head.append(el("span", "tier custom", "reuse-tab"));
     const meta = [];
-    if (s.nextRunAt) meta.push("Prossima: " + when(s.nextRunAt));
-    if (s.lastRun) meta.push("Ultima: " + when(s.lastRun.at) + ", " + OUTCOMES[s.lastRun.outcome]);
-    if (!s.here) meta.push("Parte solo in " + s.workspace);
+    if (s.nextRunAt) meta.push("Next: " + when(s.nextRunAt));
+    if (s.lastRun) meta.push("Last: " + when(s.lastRun.at) + ", " + OUTCOMES[s.lastRun.outcome]);
+    if (!s.here) meta.push("Runs only in " + s.workspace);
     const prompt = el("details");
     prompt.append(el("summary", "", clip(s.prompt.replace(/\s+/g, " "), 120)), codeBlock(s.prompt));
 
     const form = el("form");
     const field = el("input");
     field.value = s.cadence;
-    field.setAttribute("aria-label", "Cadenza di " + s.id);
-    form.append(field, el("button", "", "Cambia cadenza"));
+    field.setAttribute("aria-label", "Cadence of " + s.id);
+    form.append(field, el("button", "", "Change cadence"));
     form.addEventListener("submit", (ev) => { ev.preventDefault(); changeSchedule({ action: "edit", id: s.id, cadence: field.value }); });
 
     const runs = el("div");
@@ -953,18 +953,18 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     actions.append(form);
     if (s.status !== "done") {
       const paused = s.status === "paused";
-      actions.append(action(paused ? "Riprendi" : "Sospendi", () => changeSchedule({ action: paused ? "resume" : "pause", id: s.id })));
+      actions.append(action(paused ? "Resume" : "Pause", () => changeSchedule({ action: paused ? "resume" : "pause", id: s.id })));
     }
-    actions.append(action("Esecuzioni", async () => {
+    actions.append(action("Runs", async () => {
       if (runs.childNodes.length) return runs.replaceChildren();
       const res = await callSchedules("/api/schedules/runs?id=" + encodeURIComponent(s.id));
-      if (res) runs.replaceChildren(...(res.runs.length ? res.runs.map(runRow) : [el("p", "empty", "Nessuna esecuzione.")]));
+      if (res) runs.replaceChildren(...(res.runs.length ? res.runs.map(runRow) : [el("p", "empty", "No runs.")]));
     }));
-    actions.append(action("Elimina", (b) => {
+    actions.append(action("Delete", (b) => {
       if (b.classList.contains("danger")) return changeSchedule({ action: "delete", id: s.id });
       b.classList.add("danger");
-      b.textContent = "Conferma: elimina anche le esecuzioni";
-      setTimeout(() => { b.classList.remove("danger"); b.textContent = "Elimina"; }, 4000);
+      b.textContent = "Confirm: also deletes the runs";
+      setTimeout(() => { b.classList.remove("danger"); b.textContent = "Delete"; }, 4000);
     }));
     box.append(head, el("div", "meta", meta.join(" · ")), prompt, actions, runs);
     return box;
@@ -972,7 +972,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
 
   function renderSchedules(list) {
     document.getElementById("schedules").replaceChildren(...(list.length ? list.map(scheduleRow)
-      : [el("p", "empty", "Nessuno schedule. Creane uno dalla chat, per esempio: /schedule 0 9 * * 1-5 Riassumi le modifiche di ieri")]));
+      : [el("p", "empty", "No schedules. Create one from the chat, for example: /schedule 0 9 * * 1-5 Summarize yesterday's changes")]));
   }
   document.getElementById("btn-schedules").addEventListener("click", async () => {
     document.getElementById("schedules").replaceChildren();
@@ -993,33 +993,33 @@ export const PAGE = /* html */ String.raw`<!doctype html>
   function issueOf(cfg, name) {
     if (cfg.warning) return undefined;
     const model = cfg.models.find((m) => m.name === name);
-    return model ? model.issue : "non installato";
+    return model ? model.issue : "not installed";
   }
 
-  // I modelli non utilizzabili restano visibili ma non selezionabili, con il motivo.
+  // Unusable models stay visible but not selectable, with the reason.
   function modelSelect(cfg, value, emptyLabel) {
     const options = cfg.models.map((m) => [m.name, m.issue ? m.name + " (" + m.issue + ")" : m.name, m.issue]);
     options.sort((a, b) => Number(!!a[2]) - Number(!!b[2]));
-    if (value && !cfg.models.some((m) => m.name === value)) options.push([value, value + (cfg.warning ? "" : " (non installato)"), true]);
+    if (value && !cfg.models.some((m) => m.name === value)) options.push([value, value + (cfg.warning ? "" : " (not installed)"), true]);
     if (!value) options.unshift(["", emptyLabel, true]);
     const s = select(options, value || "");
-    if (value && issueOf(cfg, value)) { s.classList.add("bad"); s.title = "Da cambiare: " + issueOf(cfg, value); }
+    if (value && issueOf(cfg, value)) { s.classList.add("bad"); s.title = "Needs changing: " + issueOf(cfg, value); }
     return s;
   }
 
   function renderConfig(cfg) {
     if (cfg.warning) document.getElementById("cfg-note").textContent = cfg.warning;
-    const rows = [["main", "Questa tab", cfg.main], ["high", "Tier high", cfg.tiers.high], ["medium", "Tier medium", cfg.tiers.medium], ["low", "Tier low", cfg.tiers.low]];
+    const rows = [["main", "This tab", cfg.main], ["high", "Tier high", cfg.tiers.high], ["medium", "Tier medium", cfg.tiers.medium], ["low", "Tier low", cfg.tiers.low]];
     const note = document.getElementById("cfg-note");
     document.getElementById("cfg").replaceChildren(...rows.map(([target, label, v]) => {
       const tr = el("tr");
-      const modelSel = modelSelect(cfg, v.model, "(modello della tab)");
+      const modelSel = modelSelect(cfg, v.model, "(tab model)");
       const effortSel = select(EFFORTS, v.effort || "default");
-      modelSel.setAttribute("aria-label", label + ": modello");
+      modelSel.setAttribute("aria-label", label + ": model");
       effortSel.setAttribute("aria-label", label + ": effort");
       const save = async (patch) => {
-        const res = await api("/api/config", { target, ...patch }).catch(() => ({ error: "server non raggiungibile" }));
-        note.textContent = res.error ? "Errore: " + res.error : "Salvato: " + label;
+        const res = await api("/api/config", { target, ...patch }).catch(() => ({ error: "server unreachable" }));
+        note.textContent = res.error ? "Error: " + res.error : "Saved: " + label;
         if (!res.error) renderConfig(res);
       };
       modelSel.addEventListener("change", () => save({ model: modelSel.value }));
@@ -1030,7 +1030,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     }));
   }
   document.getElementById("btn-models").addEventListener("click", async () => {
-    document.getElementById("cfg-note").textContent = "Le modifiche si applicano subito. I tier valgono per tutte le tab.";
+    document.getElementById("cfg-note").textContent = "Changes apply immediately. Tiers apply to all tabs.";
     renderConfig(await api("/api/config"));
     dlgModels.showModal();
   });
@@ -1038,12 +1038,12 @@ export const PAGE = /* html */ String.raw`<!doctype html>
   const picker = document.getElementById("picker");
   function renderPicker(cfg, error) {
     const save = async (patch) => {
-      const res = await api("/api/config", { target: "main", ...patch }).catch(() => ({ error: "server non raggiungibile" }));
+      const res = await api("/api/config", { target: "main", ...patch }).catch(() => ({ error: "server unreachable" }));
       if (res.error) renderPicker(cfg, res.error); else renderPicker(res);
     };
     const presets = ["high", "medium", "low"].map((tier) => {
       const t = cfg.tiers[tier];
-      const issue = t.model ? issueOf(cfg, t.model) : "non configurato";
+      const issue = t.model ? issueOf(cfg, t.model) : "not configured";
       const b = el("button", "preset" + (cfg.main.tier === tier ? " current" : ""));
       b.append(el("span", "tier", tier), el("span", "d", t.model ? t.model + " · " + (t.effort || "default") : "—"));
       if (issue) { b.disabled = true; b.append(el("span", "issue", issue)); }
@@ -1055,9 +1055,9 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     modelSel.addEventListener("change", () => save({ model: modelSel.value }));
     effortSel.addEventListener("change", () => save({ effort: effortSel.value }));
     const field = (label, node) => { const l = el("label", "", label); l.append(node); return l; };
-    const title = el("h3", "", "Modello di questa tab ");
+    const title = el("h3", "", "Model for this tab ");
     if (!cfg.main.tier) title.append(el("span", "tier custom", "custom"));
-    picker.replaceChildren(title, ...presets, field("Modello", modelSel), field("Effort", effortSel));
+    picker.replaceChildren(title, ...presets, field("Model", modelSel), field("Effort", effortSel));
     error = error || cfg.warning;
     if (error) picker.append(el("p", "error", error));
   }
@@ -1089,14 +1089,14 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     const focused = tabsEl.contains(document.activeElement) ? document.activeElement.dataset.key : null;
     tabsEl.replaceChildren(...list.map((t) => {
       const b = el("div", "tab" + (t.id === tab ? " active" : ""));
-      b.title = "sessione " + t.session + " · tab " + t.id;
+      b.title = "session " + t.session + " · tab " + t.id;
       const line = el("div", "line");
       if (t.busy) line.append(el("span", "busy"));
-      line.append(el("span", "t", t.title || "Nuova conversazione"));
+      line.append(el("span", "t", t.title || "New conversation"));
       if (t.pending) line.append(el("span", "badge", String(t.pending)));
       if (list.length > 1) {
         const x = el("button", "x", "×");
-        x.title = "Chiudi la tab";
+        x.title = "Close tab";
         x.addEventListener("click", (ev) => { ev.stopPropagation(); api("/api/tabs/close", { id: t.id }).catch(() => {}); });
         line.append(x);
       }
@@ -1104,7 +1104,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
       chip.dataset.key = "chip-" + t.id;
       chip.append(t.tier ? el("span", "tier", t.tier) : el("span", "tier custom", "custom"));
       chip.append(el("span", "m", t.model), el("span", "e", "· " + (t.effort || "default")));
-      chip.title = (t.tier ? "tier " + t.tier : "custom: non corrisponde a nessun tier") + " · " + t.model + " · effort " + (t.effort || "default") + "\nClic per cambiare";
+      chip.title = (t.tier ? "tier " + t.tier : "custom: matches no tier") + " · " + t.model + " · effort " + (t.effort || "default") + "\nClick to change";
       chip.addEventListener("click", (ev) => {
         ev.stopPropagation();
         const rect = chip.getBoundingClientRect();
@@ -1116,16 +1116,16 @@ export const PAGE = /* html */ String.raw`<!doctype html>
       return b;
     }));
     tabsEl.scrollLeft = scroll;
-    // Solo quando cambia la tab attiva: gli altri aggiornamenti non spostano la barra sotto le mani dell'utente.
+    // Only when the active tab changes: other updates do not move the bar from under the user's hands.
     const active = tabsEl.querySelector(".active");
     if (active && shownTab !== tab) { shownTab = tab; active.scrollIntoView({ block: "nearest", inline: "nearest" }); }
     if (focused) tabsEl.querySelector('[data-key="' + focused + '"]')?.focus();
   }
 
-  // Cambiare tab o sessione svuota la vista: il server rimanda gli eventi dall'inizio, sono nel file della sessione.
+  // Switching tab or session clears the view: the server resends the events from the start, they are in the session file.
   function resetView() {
     main.replaceChildren();
-    activeEl.replaceChildren(el("p", "empty", "Nessun agente attivo"));
+    activeEl.replaceChildren(el("p", "empty", "No active agents"));
     doneList.replaceChildren();
     doneEl.hidden = true;
     document.getElementById("doneCount").textContent = "0";
@@ -1150,7 +1150,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
 
   function welcome() {
     const box = el("div", "welcome");
-    box.append(el("strong", "", "Cosa facciamo?"), "Scrivi un compito: MIKROBO lo divide tra i suoi agenti. Con /help vedi i comandi.");
+    box.append(el("strong", "", "What are we doing?"), "Write a task: MIKROBO splits it among its agents. /help lists the commands.");
     return box;
   }
 
@@ -1162,7 +1162,7 @@ export const PAGE = /* html */ String.raw`<!doctype html>
       document.getElementById("sidv").textContent = session;
       replaying = true;
       try { m.events.forEach(handle); } finally { replaying = false; }
-      // Se MIKROBO si è chiuso a metà lavoro, nel file restano agenti e "thinking" mai conclusi.
+      // If MIKROBO shut down mid-work, the file holds agents and "thinking" that never ended.
       if (!m.busy) setThinking("main", false);
       for (const entry of agents.values()) {
         if (FINISHED.includes(entry.status) || m.activeAgents.includes(entry.id)) continue;
@@ -1181,14 +1181,14 @@ export const PAGE = /* html */ String.raw`<!doctype html>
       renderApprovals(m.pending);
       renderQuestions(m.questions);
       renderWaiting(m.questions, m.pending);
-      document.getElementById("queued").replaceChildren(...m.queued.map((text) => el("div", "", "In coda: " + text)));
+      document.getElementById("queued").replaceChildren(...m.queued.map((text) => el("div", "", "Queued: " + text)));
       const mine = m.tabs.find((t) => t.id === tab);
       stopEl.hidden = !(mine && mine.busy);
     } else if (m.type === "event") handle(m.event);
     else if (m.type === "delta") addDelta(m.agent, m.text);
   }
 
-  // fetch invece di EventSource: solo così il token viaggia in un header e non nell'URL.
+  // fetch instead of EventSource: only this way does the token travel in a header and not in the URL.
   const offlineEl = document.getElementById("offline");
   let connection = null;
   async function connect() {
@@ -1198,11 +1198,11 @@ export const PAGE = /* html */ String.raw`<!doctype html>
     try {
       const res = await fetch("/api/stream?tab=" + encodeURIComponent(tab), { headers: { "x-mikrobo-token": token }, signal: mine.signal });
       if (res.status === 403) {
-        main.replaceChildren(el("p", "notice", "Token non valido: apri il link stampato da MIKROBO nel terminale."));
+        main.replaceChildren(el("p", "notice", "Invalid token: open the link MIKROBO printed in the terminal."));
         offlineEl.hidden = true;
         return;
       }
-      if (!res.ok) throw new Error("stream non disponibile");
+      if (!res.ok) throw new Error("stream unavailable");
       offlineEl.hidden = true;
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = "";

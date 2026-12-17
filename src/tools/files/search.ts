@@ -18,15 +18,15 @@ function run(file: string, args: string[], cwd: string, signal: AbortSignal): Pr
     execFile(file, args, { cwd, signal, timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER }, (err: any, stdout, stderr) => {
       if (!err || typeof err.code === "number") return resolve({ code: err?.code ?? 0, stdout, stderr });
       if (err.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return resolve({ code: 0, stdout, stderr });
-      reject(err.killed && !signal.aborted ? new Error("Ricerca troppo lunga: restringi path o glob") : err);
+      reject(err.killed && !signal.aborted ? new Error("Search took too long: narrow path or glob") : err);
     });
   });
 }
 
-// La configurazione del repository non deve poter eseguire programmi né cambiare il formato dell'output.
+// The repository configuration must not be able to run programs or change the output format.
 const GIT = ["-c", "core.fsmonitor=false", "-c", "core.quotePath=false"];
 
-// In un processo separato con un timeout: una regex del modello eseguita qui potrebbe bloccare tutto MIKROBO.
+// In a separate process with a timeout: a model's regex run here could block all of MIKROBO.
 async function search(cwd: string, file: string | undefined, pattern: string, glob: string | undefined, ignoreCase: boolean, signal: AbortSignal): Promise<Found> {
   const flags = ["-nIE", "--color=never", ...(ignoreCase ? ["-i"] : []), "-e", pattern];
   const pathspecs = [file ? `:(literal)${file}` : (glob ?? "."), ":(exclude,glob)**/.env*"];
@@ -40,7 +40,7 @@ async function search(cwd: string, file: string | undefined, pattern: string, gl
 
   const skip = ["--exclude-dir=node_modules", "--exclude-dir=.git", "--exclude=.env*"];
   const found = await run("grep", ["-rH", ...skip, ...(glob ? [`--include=${glob}`] : []), ...flags, "--", file ?? "."], cwd, signal);
-  return found.stdout ? { ...found, code: 0 } : found; // un file non leggibile non deve nascondere gli altri risultati
+  return found.stdout ? { ...found, code: 0 } : found; // an unreadable file must not hide the other results
 }
 
 export default defineTool({
@@ -59,20 +59,20 @@ export default defineTool({
     required: ["pattern"],
   },
   exec: async ({ pattern, path: target = ".", glob, ignore_case = false }, { agentId, signal }) => {
-    if (!pattern) throw new Error("Indica il testo da cercare in pattern");
+    if (!pattern) throw new Error("Put the text to search for in pattern");
     const root = resolvePath(target);
     const stats = await fs.stat(root).catch(() => {
-      throw new Error(`"${target}" non esiste`);
+      throw new Error(`"${target}" does not exist`);
     });
     const [cwd, file] = stats.isDirectory() ? [root, undefined] : [path.dirname(root), path.basename(root)];
     const { code, stdout, stderr } = await search(cwd, file, pattern, glob, ignore_case, signal);
-    if (code > 1) throw new Error(stderr.trim() || "Ricerca non riuscita");
+    if (code > 1) throw new Error(stderr.trim() || "Search failed");
 
     const folder = path.relative(WORKSPACE, cwd);
     const lines = stdout.split("\n").filter(Boolean).map((line) => (folder ? `${folder}/` : "") + line.replace(/^\.\//, ""));
-    if (!lines.length) return withRules(agentId, root, "Nessun risultato");
+    if (!lines.length) return withRules(agentId, root, "No results");
     const shown = lines.slice(0, MAX_MATCHES).map((line) => (line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS)}…` : line));
-    const result = lines.length > MAX_MATCHES ? `${shown.join("\n")}\n[primi ${MAX_MATCHES} risultati di ${lines.length}: restringi pattern, path o glob]` : shown.join("\n");
+    const result = lines.length > MAX_MATCHES ? `${shown.join("\n")}\n[first ${MAX_MATCHES} results of ${lines.length}: narrow pattern, path or glob]` : shown.join("\n");
     return withRules(agentId, root, result);
   },
 });

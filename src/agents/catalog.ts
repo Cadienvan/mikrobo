@@ -2,7 +2,7 @@ import ollama, { ModelResponse } from "ollama";
 
 export type CatalogModel = { name: string; issue?: string };
 
-// Campi che /api/tags restituisce ma che i tipi del client non dichiarano.
+// Fields that /api/tags returns but the client types do not declare.
 type ListedModel = ModelResponse & { capabilities?: string[]; remote_host?: string };
 type Details = { capabilities?: string[]; retired?: boolean };
 
@@ -31,12 +31,12 @@ async function inspect(name: string): Promise<Details> {
   return details;
 }
 
-// Un modello cloud ritirato resta nell'elenco locale con le sue capability: solo /api/show lo dice.
+// A retired cloud model stays in the local list with its capabilities: only /api/show tells.
 async function describe(model: ListedModel): Promise<CatalogModel> {
   const details = model.remote_host || !model.capabilities ? await inspect(model.name) : {};
-  if (details.retired) return { name: model.name, issue: "ritirato" };
+  if (details.retired) return { name: model.name, issue: "retired" };
   const capabilities = model.capabilities ?? details.capabilities;
-  return capabilities?.includes("tools") ? { name: model.name } : { name: model.name, issue: "senza tool" };
+  return capabilities?.includes("tools") ? { name: model.name } : { name: model.name, issue: "no tools" };
 }
 
 export async function listCatalog(): Promise<CatalogModel[]> {
@@ -47,5 +47,5 @@ export const usableNames = (catalog: CatalogModel[]): string[] => catalog.filter
 
 export function modelIssue(catalog: CatalogModel[], name: string): string | undefined {
   const model = catalog.find((m) => m.name === name);
-  return model ? model.issue : "non installato";
+  return model ? model.issue : "not installed";
 }

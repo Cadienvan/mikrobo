@@ -10,8 +10,8 @@ import { systemPromptFor } from "../rules/context.js";
 import { setLastUsage } from "./usage.js";
 import { getEffort, getModel } from "./model.js";
 
-const MAX_STEPS = 25; // Guardia anti-loop infinito (i modelli piccoli a volte si incantano)
-const INTERRUPTED = "INTERROTTO dall'utente";
+const MAX_STEPS = 25; // Guard against infinite loops (small models sometimes get stuck)
+const INTERRUPTED = "INTERRUPTED by the user";
 
 async function runTool(
   tools: Record<string, AgentTool>,
@@ -23,24 +23,24 @@ async function runTool(
     return await tools[name].exec(args, context);
   }
 
-  throw new Error(`Tool sconosciuto: ${name}`);
+  throw new Error(`Unknown tool: ${name}`);
 }
 
 export type RunStepsOptions = {
   context: { agentId: string };
   messages: Message[];
-  tools: Record<string, AgentTool> | (() => Record<string, AgentTool>); // una funzione si rivaluta a ogni passo: i tool MCP si attivano e disattivano a metà lavoro
+  tools: Record<string, AgentTool> | (() => Record<string, AgentTool>); // a function is re-evaluated at every step: MCP tools are turned on and off mid-work
   beforeStep?: () => Promise<void>;
   signal: AbortSignal;
   model?: string;
   effort?: Effort;
-  systemPrompt?: string; // prompt di base: a ogni passo diventa messages[0] insieme alle regole in vigore
+  systemPrompt?: string; // base prompt: at every step it becomes messages[0] together with the rules in force
 };
 
-// Non tutti i modelli supportano `think`: in quel caso si ripete la chiamata senza.
+// Not every model supports `think`: in that case the call is repeated without it.
 const rejectsThink = (err: any) => /think/i.test(String(err?.message));
 
-// Il client sa annullare solo uno stream già iniziato: passando il segnale a fetch si ferma anche l'attesa del primo token.
+// The client can only cancel a stream that has started: passing the signal to fetch also stops the wait for the first token.
 const abortableClient = (signal: AbortSignal): Ollama =>
   new Ollama({
     fetch: (input, init) => fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, signal]) : signal }),
@@ -55,7 +55,7 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
   const think = toThink(isMain ? getEffort() : options.effort);
   const client = abortableClient(signal);
   const conversation = current();
-  conversation.autoAnswer.delete(agentId); // valeva per il turno precedente
+  conversation.autoAnswer.delete(agentId); // it applied to the previous turn
   let steps = 0;
   let finalText = "";
 
@@ -67,8 +67,8 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
       tools: Object.values(tools),
       ...(withThink !== undefined ? { think: withThink } : {}),
       options: {
-        num_ctx: NUM_CTX, // Fondamentale per non troncare i file letti!
-        temperature: 0.1, // Bassa temperatura = tool call molto più precise
+        num_ctx: NUM_CTX, // Essential so that files read are not truncated!
+        temperature: 0.1, // Low temperature = much more precise tool calls
       },
     });
 
@@ -77,7 +77,7 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
     const tools = typeof options.tools === "function" ? options.tools() : options.tools;
     if (options.systemPrompt !== undefined && messages[0]?.role === "system") {
       const prompt = systemPromptFor(options.systemPrompt);
-      if (messages[0].content !== prompt) messages[0].content = prompt; // sul posto: nessun secondo messaggio di sistema
+      if (messages[0].content !== prompt) messages[0].content = prompt; // in place: no second system message
     }
     await beforeStep?.();
 
@@ -119,18 +119,18 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
     emitUsage(agentId, inputTokens, outputTokens);
     if (isMain) setLastUsage(inputTokens, outputTokens);
 
-    // Aggiungiamo sempre la risposta dell'assistente alla cronologia
+    // Always add the assistant's reply to the history
     messages.push(reply);
 
     if (reply.content) emit(agentId, "assistant", reply.content);
 
     if (!reply.tool_calls?.length) {
       finalText = reply.content;
-      return { finalText, hitLimit: false }; // Nessun tool richiesto: turno completato
+      return { finalText, hitLimit: false }; // No tool requested: turn complete
     }
 
     for (const call of reply.tool_calls) {
-      // Ogni tool call ha comunque un risultato, altrimenti la cronologia resta incoerente per il turno dopo.
+      // Every tool call gets a result anyway, otherwise the history stays inconsistent for the next turn.
       if (signal.aborted) {
         messages.push({ role: "tool", content: INTERRUPTED });
         continue;
@@ -144,8 +144,8 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
         emit(agentId, "tool_result", result, undefined, undefined, { call: callId });
         messages.push({ role: "tool", content: result });
       } catch (err: any) {
-        // Restituiamo l'errore come risultato del tool così il modello può correggersi
-        const content = signal.aborted ? INTERRUPTED : `ERRORE nell'esecuzione di ${name}: ${err.stderr || err.message}`;
+        // Return the error as the tool result so the model can correct itself
+        const content = signal.aborted ? INTERRUPTED : `ERROR running ${name}: ${err.stderr || err.message}`;
         emit(agentId, "tool_result", content, undefined, undefined, { call: callId, error: true });
         messages.push({ role: "tool", content });
       }

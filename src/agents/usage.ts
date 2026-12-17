@@ -3,7 +3,7 @@ import { NUM_CTX } from "./constants.js";
 
 const CHARS_PER_TOKEN = 4;
 
-// Token dell'ultima chiamata dell'agente principale della conversazione: input = prompt completo (cronologia inclusa).
+// Tokens of the last call of the conversation's main agent: input = full prompt (history included).
 export const setLastUsage = (input: number, output: number): void => {
   current().lastUsage = { input, output };
 };

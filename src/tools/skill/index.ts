@@ -19,8 +19,8 @@ export default defineTool({
     const { skill, body, support } = loadSkill(ROOT_DIR, WORKSPACE, name);
     return [
       `[skill: ${skill.name} · ${skill.source}]`,
-      `Cartella: ${skill.dir}`,
-      ...(support.length ? [`File di supporto (leggili con read_file se servono): ${support.join(", ")}`] : []),
+      `Folder: ${skill.dir}`,
+      ...(support.length ? [`Supporting files (read them with read_file if needed): ${support.join(", ")}`] : []),
       "",
       body,
     ].join("\n");

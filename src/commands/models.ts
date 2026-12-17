@@ -7,6 +7,6 @@ export type Command = {
   description: string;
   usage?: string;
   details?: string[];
-  ephemeral?: boolean; // eseguito fuori dalla conversazione: né comando né risposta finiscono nella sessione
+  ephemeral?: boolean; // runs outside the conversation: neither the command nor its reply ends up in the session
   run(args: string, ctx: CommandContext): Promise<string>;
 };
