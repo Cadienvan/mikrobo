@@ -91,10 +91,7 @@ What it does **not** protect you from: a sandbox bug, a command you approve with
 
 It started as a half-hour experiment with some colleagues, while we were asking ourselves what sits under tools like Claude Code: the `ollama` JavaScript client, a very simple loop and a tool that returned a date. I kept going from there by hand with the first few tools. Once I had explored that part, I brought in Claude Code and coordinated the rest of the work with it: plans, decisions, tests, reviews. With two small kids I would never have found the time to write a harness by myself in my free time.
 
-The traces of that way of working are in the repo:
-
-- [`MIKROBO.md`](./MIKROBO.md): the rules any agent follows when it works on this codebase.
-- [`.claude/plans/`](./.claude/plans): the plans of the larger features, with the original requests, the steps, what was actually built and the decisions taken along the way.
+The rules any agent follows when it works on this codebase are in [`MIKROBO.md`](./MIKROBO.md).
 
 ## Development
 

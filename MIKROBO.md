@@ -31,6 +31,6 @@
 - Every animation stops under `prefers-reduced-motion`: the state must stay readable from colour and icon shape alone.
 
 ## Way of working
-- Plans live in `.claude/plans/PLAN-YYYYMMDD-name.md`: verbatim request, steps, "Done as built", decision register.
+- Plans are working notes and stay local in `.claude/plans/` (git-ignored): never commit them.
 - One step at a time, no parallelism: no sub-agents for what takes a few commands. Prefer scripts and programmatic tools, to save tokens.
 - No PR unless asked. Report honestly what you verified and what you did not.
