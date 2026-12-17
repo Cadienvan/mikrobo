@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as http from "node:http";
+import { fileURLToPath } from "node:url";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { AddressInfo } from "node:net";
 import { Answer, answerApproval, pendingApprovals } from "../approvals.js";
@@ -21,7 +22,8 @@ import { analytics } from "../analytics/store.js";
 import { schedules } from "../schedules/store.js";
 import { WORKSPACE } from "../tools/files/paths.js";
 import { pushWebInput } from "./inbox.js";
-import { PAGE } from "./page.js";
+import { serveStatic } from "./static.js";
+import { tabView } from "./tab-view.js";
 
 const DEFAULT_PORT = Number(process.env.UI_PORT) || 4242;
 const PORT_ATTEMPTS = 10;
@@ -39,16 +41,7 @@ function readState(conversation: Conversation) {
   return {
     type: "state",
     workspace: WORKSPACE,
-    tabs: [...conversations.values()].map((c) => ({
-      id: c.tabId,
-      session: c.sessionId,
-      title: c.title,
-      busy: c.busy,
-      pending: c.pending.length + c.questions.length,
-      model: c.model,
-      effort: c.effort ?? null,
-      tier: matchingTier(c, tiers),
-    })),
+    tabs: [...conversations.values()].map((c) => tabView(c, tiers)),
     network: isNetworkOn(),
     context: contextUsage(conversation),
     pending: pendingApprovals(conversation),
@@ -95,7 +88,7 @@ function openStream(res: http.ServerResponse, conversation: Conversation): void 
     if (update.conversation !== conversation) return;
     if (update.type === "session") sendSession();
     else if (update.type === "event") send({ type: "event", event: update.event });
-    else send({ type: "delta", agent: update.agent, text: update.text });
+    else send({ type: "delta", agent: update.agent, text: update.text, ...(update.reasoning ? { reasoning: true } : {}) });
   });
   res.on("close", unsubscribe);
 }
@@ -217,6 +210,7 @@ export async function startUi(): Promise<string> {
   const token = randomBytes(16).toString("hex");
   let port = DEFAULT_PORT;
   const check = guard(token, () => port);
+  const webRoot = fileURLToPath(new URL("../web/", import.meta.url));
 
   const server = http.createServer(async (req, res) => {
     const json = (status: number, body: unknown) =>
@@ -227,6 +221,7 @@ export async function startUi(): Promise<string> {
       // Decide on the normalized path, the same one used for routing: "/./api/input" must require the token.
       const reject = check(req, url.pathname.startsWith("/api/"));
       if (reject) return void res.writeHead(403, { "content-type": "text/plain" }).end(reject);
+      if (!url.pathname.startsWith("/api/")) return serveStatic(webRoot, req, res, url.pathname);
 
       // Every api request belongs to the tab given in ?tab=. Only the stream falls back to the first one if the tab is gone:
       // the others would act on a conversation other than the one the user sees.
@@ -315,9 +310,6 @@ export async function startUi(): Promise<string> {
         if (req.method === "POST" && url.pathname === "/api/agents/kill") {
           const { id } = await readJson(req);
           return json(200, { ok: typeof id === "string" && killSubAgent(id) });
-        }
-        if (req.method === "GET" && url.pathname === "/") {
-          return void res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(PAGE);
         }
         res.writeHead(404).end();
       });

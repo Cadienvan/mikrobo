@@ -69,6 +69,7 @@ export class Conversation {
   mcpEnabled = new Map<string, McpToolInfo[]>(); // MCP servers enabled in this tab, with their tools at the time of enabling
   rulesSeen = new Set<string>(); // subfolder rules already shown to main in this session
   turn: AbortController | null = null; // the main agent's turn in progress, if any
+  turnError: string | null = null; // why main's last turn failed, until the next one starts
   partials = new Map<string, string>(); // streaming answers not yet complete, per agent
   model = DEFAULT_MODEL;
   effort?: Effort;

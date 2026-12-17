@@ -98,6 +98,7 @@ async function runLoop(conversation: Conversation): Promise<void> {
       const agentsBefore = new Set(conversation.agents.keys());
       let ended: [Outcome, string] = ["stopped", ""];
       conversation.turn = turn;
+      conversation.turnError = null;
       recordConfig(conversation);
       try {
         const { hitLimit, finalText } = await runSteps({
@@ -116,6 +117,7 @@ async function runLoop(conversation: Conversation): Promise<void> {
         if (hitLimit) emit(MAIN_AGENT_ID, "command", "Reached the maximum number of consecutive steps.");
       } catch (err: any) {
         ended = ["error", err.message];
+        conversation.turnError = err.message;
         emit(MAIN_AGENT_ID, "command", `Error: ${err.message}`);
       } finally {
         conversation.turn = null;

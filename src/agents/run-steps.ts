@@ -93,7 +93,10 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
         return chat(undefined, tools);
       });
       for await (const { message, prompt_eval_count, eval_count } of stream) {
-        if (message?.thinking) reply.thinking = (reply.thinking ?? "") + message.thinking;
+        if (message?.thinking) {
+          reply.thinking = (reply.thinking ?? "") + message.thinking;
+          publish({ type: "delta", conversation, agent: agentId, text: message.thinking, reasoning: true });
+        }
         if (message?.tool_calls?.length) reply.tool_calls = [...(reply.tool_calls ?? []), ...message.tool_calls];
         if (message?.content) {
           reply.content += message.content;
@@ -107,6 +110,7 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
       if (!signal.aborted) throw err;
     } finally {
       conversation.partials.delete(agentId);
+      if (reply.thinking) emit(agentId, "reasoning", reply.thinking);
       emitThinking(agentId, false);
     }
 

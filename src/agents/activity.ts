@@ -17,6 +17,7 @@ export type ActivityKind =
   | "command"
   | "config"
   | "thinking"
+  | "reasoning"
   | "usage"
   | "todo";
 
@@ -66,7 +67,7 @@ export function emit(
     ts: new Date().toISOString(),
     agent,
     kind,
-    text: DIALOGUE.includes(kind) ? text : clip(text, LOG_MAX_CHARS),
+    text: DIALOGUE.includes(kind) ? text : clip(text, kind === "reasoning" ? DATA_MAX_CHARS : LOG_MAX_CHARS),
     ...(to ? { to } : {}),
     ...(source ? { source } : {}),
     ...(data ? { data: clipData(data) } : {}),

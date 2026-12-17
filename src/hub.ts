@@ -3,7 +3,7 @@ import type { Conversation } from "./conversation.js";
 
 export type Update =
   | { type: "event"; conversation: Conversation; event: ActivityEvent }
-  | { type: "delta"; conversation: Conversation; agent: string; text: string }
+  | { type: "delta"; conversation: Conversation; agent: string; text: string; reasoning?: true }
   | { type: "session"; conversation: Conversation }
   | { type: "state" };
 

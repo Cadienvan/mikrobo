@@ -9,6 +9,7 @@ import { Conversation, runIn } from "../conversation.js";
 import type { AgentTool } from "../tools/models.js";
 import { createStore, setAnalytics } from "../analytics/store.js";
 import { runSteps } from "./run-steps.js";
+import { subscribe, type Update } from "../hub.js";
 
 // Metrics go to a temporary database, never to the real data/ folder.
 const analyticsDir = fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-steps-analytics-"));
@@ -26,8 +27,10 @@ syncBuiltinESMExports();
 // Fake Ollama: on the first request it asks for the tool "first", then replies with the final text. It copies what the client sends.
 type Sent = { tools?: { function: { name: string } }[] };
 const sent: Sent[] = [];
+let customBody: string | null = null;
 globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
   sent.push(JSON.parse(String(init?.body)));
+  if (customBody !== null) return new Response(customBody, { status: 200 });
   const message =
     sent.length === 1
       ? { role: "assistant", content: "", tool_calls: [{ function: { name: "first", arguments: { x: 1 } } }] }
@@ -115,4 +118,46 @@ test("a broken store never breaks the turn", async () => {
   setAnalytics({ ...freshStore(), isEnabled: () => { throw new Error("database is locked"); } });
   const { finalText } = await run([{ role: "user", content: "go" }], { first: tool("first", async () => "ok") });
   assert.equal(finalText, "done");
+});
+
+const chunk = (message: Record<string, unknown>, done = false) =>
+  JSON.stringify({ model: "m", message: { role: "assistant", content: "", ...message }, done, prompt_eval_count: 1, eval_count: 1 }) + "\n";
+
+async function watchReasoning(body: string) {
+  customBody = body;
+  const updates: Update[] = [];
+  const stop = subscribe((u) => void (u.type !== "state" && updates.push(u)));
+  try {
+    await run([{ role: "user", content: "go" }], {});
+  } finally {
+    stop();
+    customBody = null;
+  }
+  const deltas = updates.flatMap((u) => (u.type === "delta" && u.reasoning ? [u.text] : []));
+  const events = updates.flatMap((u) => (u.type === "event" ? [u.event] : []));
+  return { deltas, events };
+}
+
+test("reasoning chunks stream as reasoning deltas, then one reasoning event before thinking turns off", async () => {
+  const { deltas, events } = await watchReasoning(
+    chunk({ thinking: "First, " }) + chunk({ thinking: "then." }) + chunk({ content: "answer" }, true),
+  );
+  assert.deepEqual(deltas, ["First, ", "then."]);
+  const reasoning = events.filter((e) => e.kind === "reasoning");
+  assert.equal(reasoning.length, 1);
+  assert.equal(reasoning[0].text, "First, then.");
+  const off = events.findIndex((e) => e.kind === "thinking" && e.text === "off");
+  assert.ok(events.indexOf(reasoning[0]) < off, "reasoning comes before thinking off");
+});
+
+test("a reply without thinking emits no reasoning", async () => {
+  const { deltas, events } = await watchReasoning(chunk({ content: "plain" }, true));
+  assert.deepEqual(deltas, []);
+  assert.equal(events.filter((e) => e.kind === "reasoning").length, 0);
+});
+
+test("a long reasoning is clipped at 20,000 characters", async () => {
+  const { events } = await watchReasoning(chunk({ thinking: "x".repeat(25_000) }) + chunk({ content: "ok" }, true));
+  const [reasoning] = events.filter((e) => e.kind === "reasoning");
+  assert.equal(reasoning.text, "x".repeat(20_000) + "…");
 });

@@ -99,10 +99,14 @@ The traces of that way of working are in the repo:
 ## Development
 
 ```bash
-npm run build   # tsc
-npm test        # build, then node --test on dist/**/*.test.js
-npm run watch
+npm run build       # tsc for the server, then Vite for the web page into dist/web
+npm test            # build, then node --test on dist/**/*.test.js
+npm run watch       # tsc --watch for the server
+npm run watch:web   # Vite rebuild of the page on change
+npm run dev:web     # Vite dev server; proxies /api to a running MIKROBO (MIKROBO_URL, default http://localhost:4242)
 ```
+
+The page is a React app in `src/web` (Tailwind and shadcn/ui components), built into `dist/web` and served by the UI server. With `dev:web`, open the Vite address and append the `?token=` that MIKROBO printed. Anything that waits for you (an approval or a question, in any tab) is shown in amber, in the sidebar, the header and above the message field, and can also raise a desktop notification.
 
 Tests live next to the code (`*.test.ts`), use `node:test` and do not need Ollama or macOS. Read `MIKROBO.md` before contributing: it is short, and it is the same file the agents read.
 
