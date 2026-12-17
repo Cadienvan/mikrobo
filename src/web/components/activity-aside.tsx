@@ -96,7 +96,7 @@ function AgentCard({ agent, state, approvals, questions }: { agent: AgentRecord;
           </Button>
         )}
         <div className="flex flex-col gap-3">
-          <Timeline items={agent.log} partial={state.partials[agent.id]} reasoning={state.reasoningPartials[agent.id]} thinking={agent.thinking} />
+          <Timeline items={agent.log} partial={state.partials[agent.id]} reasoning={state.reasoningPartials[agent.id]} thinking={agent.thinking} thinkingSince={agent.thinkingSince} />
         </div>
       </CollapsibleContent>
     </Collapsible>

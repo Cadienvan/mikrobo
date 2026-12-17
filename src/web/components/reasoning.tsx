@@ -1,11 +1,25 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronRightIcon } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 
-export function Reasoning({ text, seconds, live = false }: { text: string; seconds: number | null; live?: boolean }) {
+function useElapsed(since: string | null | undefined, live: boolean): number | null {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!live) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [live]);
+  const start = since ? Date.parse(since) : NaN;
+  return live && Number.isFinite(start) ? Math.max(0, Math.round((now - start) / 1000)) : null;
+}
+
+type Props = { text: string; seconds: number | null; since?: string | null; live?: boolean };
+
+export function Reasoning({ text, seconds, since, live = false }: Props) {
   const [open, setOpen] = useState(false);
-  const label = live ? "Thinking…" : `Reasoning${seconds !== null ? ` · ${seconds}s` : ""}`;
+  const elapsed = useElapsed(since, live);
+  const label = live ? `Thinking…${elapsed !== null ? ` · ${elapsed}s` : ""}` : `Reasoning${seconds !== null ? ` · ${seconds}s` : ""}`;
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger

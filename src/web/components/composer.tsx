@@ -9,7 +9,11 @@ import { IconAction } from "./icon-action";
 const PLACEHOLDER = "Type a message or /command (/help). Enter to send, Shift+Enter for a new line";
 const CHIPS = ["/model", "/skills", "/agents"];
 
+// Each tab keeps its own unsent text: switching tab must never carry a draft into another conversation.
+const drafts = new Map<string, string>();
+
 type Props = {
+  tab: string;
   questions: OpenQuestion[];
   busy: boolean;
   waiting: string | null;
@@ -18,8 +22,12 @@ type Props = {
   onNotice: (text: string, failed: boolean) => void;
 };
 
-export function Composer({ questions, busy, waiting, onGoToAsk, onSent, onNotice }: Props) {
-  const [text, setText] = useState("");
+export function Composer({ tab, questions, busy, waiting, onGoToAsk, onSent, onNotice }: Props) {
+  const [text, setLocalText] = useState(() => drafts.get(tab) ?? "");
+  const setText = (value: string) => {
+    drafts.set(tab, value);
+    setLocalText(value);
+  };
   const [stopping, setStopping] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const mainAsks = questions.some((q) => q.agent === "main");
@@ -37,8 +45,12 @@ export function Composer({ questions, busy, waiting, onGoToAsk, onSent, onNotice
     const sent = text;
     setText("");
     onSent();
-    const restore = () => setText((current) => current || sent);
-    const asked = getTab();
+    const asked = tab;
+    const restore = () => {
+      if (drafts.get(asked)) return;
+      drafts.set(asked, sent);
+      if (getTab() === asked) setLocalText((current) => current || sent);
+    };
     try {
       const res = await api<InputReply>(route.path, route.body);
       if (!res.notice || asked !== getTab()) return;

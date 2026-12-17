@@ -6,6 +6,13 @@ import { runSubAgent } from "#agents/sub-agent.js";
 import { Effort, TIERS, Tier, loadConfig } from "#config.js";
 import { defineTool } from "#tools/models.js";
 
+// Models fill an optional argument with a placeholder instead of leaving it out: these mean "the current model".
+const PLACEHOLDERS = ["", "default", "current", "inherit", "auto", "none", "null"];
+const chosen = (value?: string): string | undefined => {
+  const trimmed = value?.trim();
+  return trimmed && !PLACEHOLDERS.includes(trimmed.toLowerCase()) ? trimmed : undefined;
+};
+
 type Resolved = { model: string; effort?: Effort; tier?: Tier; note?: string } | { error: string };
 
 async function resolveModel(tier?: string, model?: string): Promise<Resolved> {
@@ -34,7 +41,7 @@ export default defineTool({
     "the sub-agent's replies arrive later as messages, and you can write to it with agent_send. " +
     "Pick its model with tier (high: complex reasoning or risky changes; medium: ordinary implementation; " +
     "low: mechanical work such as searching, reading, summarizing) or, if needed, an exact model name from models_list. " +
-    "Without either, the current model is used.",
+    "Without either, the current model is used: leave both out, do not pass \"default\".",
   parameters: {
     properties: {
       prompt: { type: "string", description: "Complete instructions for the sub-agent: it does not see this conversation" },
@@ -44,7 +51,7 @@ export default defineTool({
     required: ["prompt"],
   },
   exec: async ({ prompt, tier, model }, { signal }) => {
-    const resolved = await resolveModel(tier, model);
+    const resolved = await resolveModel(chosen(tier), chosen(model));
     signal.throwIfAborted();
     if ("error" in resolved) return resolved.error;
 

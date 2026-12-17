@@ -79,7 +79,7 @@ export function App() {
               <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
                 <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pt-7 pb-3 lg:px-6">
                   {state.loaded && !state.main.length && !state.mainThinking && <Welcome />}
-                  <Timeline items={state.main} partial={state.partials[MAIN]} reasoning={state.reasoningPartials[MAIN]} thinking={state.mainThinking} />
+                  <Timeline items={state.main} partial={state.partials[MAIN]} reasoning={state.reasoningPartials[MAIN]} thinking={state.mainThinking} thinkingSince={state.mainThinkingSince} />
                 </div>
               </div>
               <div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-4 lg:px-6">
@@ -92,6 +92,8 @@ export function App() {
                 {notice && <Notice key={notice.key} notice={notice} onHide={hideNotice} />}
                 {server?.queued.map((text, i) => <div key={i} className="mb-1 text-xs text-muted-foreground">Queued: {text}</div>)}
                 <Composer
+                  key={tab}
+                  tab={tab ?? ""}
                   questions={questions}
                   busy={Boolean(mine?.busy)}
                   waiting={waiting}

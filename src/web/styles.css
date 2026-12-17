@@ -129,6 +129,10 @@
   html, body, #root { height: 100%; }
   body { @apply bg-background text-foreground font-sans antialiased; font-size: 14px; line-height: 1.55; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-ring; }
+  /* Tailwind v4's preflight gives buttons the default cursor: every clickable element gets the pointer back. */
+  :where(button, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [role="checkbox"], summary, select, label[for], a[href], input[type="checkbox"], input[type="radio"]):not(:disabled, [aria-disabled="true"]) {
+    cursor: pointer;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

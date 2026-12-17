@@ -74,13 +74,13 @@ export const ItemView = memo(function ItemView({ item }: { item: TimelineItem })
   }
 });
 
-type Props = { items: TimelineItem[]; partial?: string; reasoning?: string; thinking: boolean };
+type Props = { items: TimelineItem[]; partial?: string; reasoning?: string; thinking: boolean; thinkingSince?: string | null };
 
-export function Timeline({ items, partial, reasoning, thinking }: Props) {
+export function Timeline({ items, partial, reasoning, thinking, thinkingSince }: Props) {
   return (
     <>
       {items.map((item) => <ItemView key={item.id} item={item} />)}
-      {thinking && !partial && <Reasoning text={reasoning ?? ""} seconds={null} live />}
+      {thinking && !partial && <Reasoning text={reasoning ?? ""} seconds={null} since={thinkingSince} live />}
       {partial && <Markdown text={partial} />}
     </>
   );
