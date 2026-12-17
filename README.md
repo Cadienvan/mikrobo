@@ -78,13 +78,14 @@ MIKROBO runs a language model that can be wrong, and that can be manipulated by 
 
 - **Writes** go only inside the workspace without asking; outside, every write needs your approval. **Deletes** outside the workspace are refused.
 - **Commands** (`bash`, `run_code`) need approval for every call (`run_code` offers "always" for the session) and run in Seatbelt: write access only to the workspace, the temp folder and the npm cache, never to `.git/hooks` or `.git/config`; no read access to `.env` files and to credential folders under `$HOME` (`.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`, keychains, browser data and more); no network unless you turn it on with `/network`; a minimal environment, so no API key or token of the parent process reaches the command.
+- **Leaving the sandbox** (macOS) is a request of its own: after a sandbox error the model can retry a command with `unsandboxed` and a reason. You see the exact command, the reason and a reminder that it gets any file, the network and your full environment (`SSH_AUTH_SOCK`, tokens included). Every such run needs its own approval, with no "always".
 - **Git tools** run without a shell, with validated arguments and options that stop a hostile `.git/config` from executing commands.
 - **Web pages** need approval per domain; private and local addresses are refused.
 - **MCP servers** start disabled and every tool call asks for approval. Values in `env` never appear in messages or logs.
 - **The page** listens only on `127.0.0.1`, checks the `Host` header against DNS rebinding and requires a random per-run token on every API call.
 - **Tool output is data, never instructions**: the system prompt says so. This is a mitigation, not a guarantee.
 
-What it does **not** protect you from: a sandbox bug, a command you approve without reading it, a model that reads secrets you left inside the workspace, anything you do with `RUN_CODE_UNSAFE=1` (which runs commands **without** a sandbox where none is available; do not). If you find a hole, open an issue.
+What it does **not** protect you from: a sandbox bug, a command you approve without reading it (more so when it leaves the sandbox: it can read anything you can, and `env` shows your tokens to the model), a model that reads secrets you left inside the workspace, anything you do with `RUN_CODE_UNSAFE=1` (which runs commands **without** a sandbox where none is available; do not). If you find a hole, open an issue.
 
 ## How it was built
 

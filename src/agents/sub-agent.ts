@@ -15,6 +15,8 @@ const SYSTEM_PROMPT =
   "If you need an answer from main before delivering, use agent_send (to: \"main\") with wait_reply true; " +
   "without wait_reply it is just an update. " +
   "You work in the background: the user talks only to main. " +
+  "bash and run_code run in a sandbox. Only if a command fails with \"Operation not permitted\" because of it and the command is really needed, " +
+  "retry it with unsandboxed true and a reason: the user is asked to approve that run. Never start unsandboxed. " +
   "If you lack a decision that belongs to the user and changes your work, ask for it with question, proposing the answer you recommend.";
 
 function subAgentTools(): Record<string, AgentTool> {

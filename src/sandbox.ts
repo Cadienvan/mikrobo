@@ -60,9 +60,16 @@ ${network ? "" : "(deny network*)"}
 `;
 }
 
+const sandboxAvailable = async (): Promise<boolean> =>
+  process.platform === "darwin" && (await fs.access(SANDBOX_EXEC).then(() => true, () => false));
+
+// Leaving the sandbox only makes sense where there is one: elsewhere execution is disabled, and stays so.
+export async function assertCanLeaveSandbox(): Promise<void> {
+  if (!(await sandboxAvailable())) throw new Error("There is no sandbox on this system, so there is nothing to leave: execution is disabled");
+}
+
 export async function sandboxed(file: string, argv: string[]): Promise<{ file: string; argv: string[] }> {
-  const available = process.platform === "darwin" && (await fs.access(SANDBOX_EXEC).then(() => true, () => false));
-  if (!available) {
+  if (!(await sandboxAvailable())) {
     if (UNSAFE_NO_SANDBOX) return { file, argv };
     throw new Error("Sandbox not available on this system: execution disabled (RUN_CODE_UNSAFE=1 to force it)");
   }
@@ -93,15 +100,26 @@ function append(buffer: string, chunk: Buffer): string {
   return next.length > MAX_BUFFER_CHARS ? next.slice(-MAX_BUFFER_CHARS) : next;
 }
 
+const SANDBOX_DENIAL = /Operation not permitted/i;
+
+// Seatbelt denials surface as EPERM: the model cannot tell them from other failures, so it is told what to try.
+export const sandboxNote = (stderr: string): string =>
+  SANDBOX_DENIAL.test(stderr)
+    ? "\n--- note ---\n\"Operation not permitted\" may come from the sandbox (writes outside the workspace, credentials, network off). " +
+      "If the command is really needed, retry it with unsandboxed: true and a reason: the user will be asked to approve it."
+    : "";
+
 // The command runs in its own process group: on timeout or stop the whole group is killed, background processes included.
-export async function runSandboxed(file: string, argv: string[], signal: AbortSignal): Promise<string> {
-  const command = await sandboxed(file, argv);
+export async function runSandboxed(file: string, argv: string[], signal: AbortSignal, options: { unsandboxed?: boolean } = {}): Promise<string> {
+  const { unsandboxed = false } = options;
+  if (unsandboxed) await assertCanLeaveSandbox();
+  const command = unsandboxed ? { file, argv } : await sandboxed(file, argv);
   signal.throwIfAborted();
 
   return await new Promise<string>((resolve) => {
     const child = spawn(command.file, command.argv, {
       cwd: WORKSPACE,
-      env: cleanEnv(),
+      env: unsandboxed ? process.env : cleanEnv(),
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -135,7 +153,8 @@ export async function runSandboxed(file: string, argv: string[], signal: AbortSi
       const status = timedOut ? "timeout" : signal.aborted ? "stopped by the user" : String(code ?? "error");
       resolve(
         `exit code: ${status}${timedOut ? ` (over ${TIMEOUT_MS / 1000}s)` : ""}\n` +
-          `--- stdout ---\n${tail(stdout)}\n--- stderr ---\n${tail(stderr)}`
+          `--- stdout ---\n${tail(stdout)}\n--- stderr ---\n${tail(stderr)}` +
+          (unsandboxed || status === "0" ? "" : sandboxNote(stderr))
       );
     });
   });

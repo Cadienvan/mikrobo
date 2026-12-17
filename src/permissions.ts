@@ -8,6 +8,7 @@ export type PermissionRequest = { agentId: string; signal: AbortSignal } & (
   | { action: "write_file" | "edit_file" | "delete_file"; path: string }
   | { action: "run_code"; runner: string; target: string; args: string[] }
   | { action: "bash"; command: string }
+  | { action: "unsandboxed"; command: string; reason: string }
   | { action: "web_fetch"; url: string; host: string }
   | { action: "mcp"; server: string; tool: string; args: Record<string, unknown> }
 );
@@ -54,6 +55,13 @@ async function evaluate(request: PermissionRequest): Promise<Verdict> {
         ask: true,
         title: "run a shell command",
         detail: `${request.command}\nnetwork: ${isNetworkOn() ? "ON" : "off"}`,
+        allowAlways: false,
+      };
+    case "unsandboxed":
+      return {
+        ask: true,
+        title: "run a command OUTSIDE the sandbox",
+        detail: `${request.command}\nreason: ${request.reason}\nnot sandboxed: any file, network ON, your full environment`,
         allowAlways: false,
       };
     case "web_fetch":

@@ -66,3 +66,35 @@ test("mcp: the detail is the arguments JSON, truncated if long", async () => {
   assert.ok(request.detail!.length < 1600);
   assert.equal(request.allowAlways, true);
 });
+
+test("leaving the sandbox always asks, shows command and reason, and refuses \"always\"", async () => {
+  const c = new Conversation("p-escape");
+  const asked = ask(c, { action: "unsandboxed", command: "git push", reason: "needs the ssh key" });
+  const request = await reply(c, "yes");
+  assert.deepEqual(await asked, { allow: true });
+  assert.equal(request.title, "run a command OUTSIDE the sandbox");
+  assert.equal(request.allowAlways, false);
+  assert.match(request.detail!, /git push/);
+  assert.match(request.detail!, /reason: needs the ssh key/);
+  assert.match(request.detail!, /network ON/);
+
+  const again = ask(c, { action: "unsandboxed", command: "git push", reason: "again" });
+  await reply(c, "yes");
+  await again;
+  const refused = ask(c, { action: "unsandboxed", command: "ls", reason: "x" });
+  for (let i = 0; i < 200 && !c.pending.length; i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(runIn(c, () => answerApproval(c.pending[0].id, "always")), false, "always is not accepted");
+  await reply(c, "no");
+  assert.deepEqual(await refused, { allow: false, reason: "the user denied it" });
+});
+
+test("an \"always\" for bash or run_code does not cover leaving the sandbox", async () => {
+  const c = new Conversation("p-escape2");
+  const first = ask(c, { action: "run_code", runner: "node", target: "a.js", args: [] });
+  await reply(c, "always");
+  await first;
+  const escape = ask(c, { action: "unsandboxed", command: "node a.js", reason: "r" });
+  const request = await reply(c, "no");
+  assert.equal(request.title, "run a command OUTSIDE the sandbox");
+  assert.deepEqual(await escape, { allow: false, reason: "the user denied it" });
+});
