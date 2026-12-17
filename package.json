@@ -1,7 +1,29 @@
 {
   "name": "mikrobo",
   "version": "0.1.0",
-  "private": true,
+  "description": "A small coding agent harness for local models (Ollama), with a web UI and a macOS Seatbelt sandbox. A study project, not for production.",
+  "license": "MIT",
+  "author": "Michael Di Prisco",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cadienvan/mikrobo.git"
+  },
+  "homepage": "https://github.com/cadienvan/mikrobo#readme",
+  "bugs": {
+    "url": "https://github.com/cadienvan/mikrobo/issues"
+  },
+  "keywords": [
+    "agent",
+    "coding-agent",
+    "harness",
+    "ollama",
+    "llm",
+    "mcp",
+    "sandbox"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "type": "module",
   "scripts": {
     "build": "tsc",
