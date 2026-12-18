@@ -140,6 +140,27 @@ function supportFiles(root: string): string[] {
   return out;
 }
 
+export const MAX_NAME_CHARS = 64;
+
+// Writes <root>/<name>/SKILL.md in the format the loader reads. It never replaces a skill: that is a decision for the user.
+export function createSkill(root: string, input: { name: string; description: string; instructions: string }): string {
+  const name = input.name.trim();
+  const description = input.description.replace(/\s+/g, " ").trim();
+  const instructions = input.instructions.trim();
+  if (!NAME.test(name) || name.length > MAX_NAME_CHARS) throw new Error(`Invalid skill name "${name}": lowercase letters, digits and hyphens, up to ${MAX_NAME_CHARS} characters`);
+  if (!description) throw new Error("The skill needs a description: one line that says when to use it");
+  if (description.length > MAX_DESCRIPTION_CHARS) throw new Error(`The description is ${description.length} characters: up to ${MAX_DESCRIPTION_CHARS}, it is what the list in the prompt shows`);
+  if (!instructions) throw new Error("The skill needs instructions");
+  if (instructions.length > MAX_BODY_CHARS) throw new Error(`The instructions are ${instructions.length} characters: up to ${MAX_BODY_CHARS}. Keep the essentials in the skill`);
+
+  const folder = path.join(root, name);
+  if (fs.existsSync(folder)) throw new Error(`The skill "${name}" already exists in ${root}: pick another name`);
+  fs.mkdirSync(folder, { recursive: true });
+  const file = path.join(folder, "SKILL.md");
+  fs.writeFileSync(file, `---\nname: ${name}\ndescription: "${description}"\n---\n\n${instructions}\n`);
+  return file;
+}
+
 export type LoadedSkill = { skill: Skill; body: string; support: string[] };
 
 export function loadSkill(userRoot: string, workspace: string, name: string): LoadedSkill {

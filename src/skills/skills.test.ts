@@ -5,6 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import {
   MAX_BODY_CHARS,
+  createSkill,
   MAX_DESCRIPTION_CHARS,
   MAX_SKILLS,
   MAX_SUPPORT_FILES,
@@ -179,4 +180,28 @@ test("loadSkill: support files are searched only up to three levels", () => {
   put(path.join(dir, "deep", "a", "b", "three.txt"), "x");
   put(path.join(dir, "deep", "a", "b", "c", "four.txt"), "x");
   assert.deepEqual(loadSkill(tempDir(), ws, "deep").support, ["a/b/three.txt"]);
+});
+
+test("createSkill writes a skill that the loader finds and reads back as it was given, quotes and colons included", () => {
+  const root = tempDir();
+  const file = createSkill(path.join(root, "skills"), { name: " release-notes ", description: 'Use for "release" notes: short,\n  one line', instructions: "\n1. Read the log.\n---\n2. Write.\n" });
+  assert.equal(file, path.join(root, "skills", "release-notes", "SKILL.md"));
+  const { skills, problems } = listSkills(root, tempDir());
+  assert.deepEqual(problems, []);
+  assert.deepEqual(skills.map((s) => [s.name, s.description]), [["release-notes", 'Use for "release" notes: short, one line']]);
+  assert.equal(loadSkill(root, tempDir(), "release-notes").body, "1. Read the log.\n---\n2. Write.");
+});
+
+test("createSkill refuses a bad name, a missing or long description, no or too long instructions, and a name that exists", () => {
+  const root = path.join(tempDir(), "skills");
+  const ok = { name: "a-skill", description: "d", instructions: "i" };
+  for (const bad of ["", "Bad Name", "../up", "a/b", "-x", "x".repeat(65)]) assert.throws(() => createSkill(root, { ...ok, name: bad }), /Invalid skill name/, bad);
+  assert.throws(() => createSkill(root, { ...ok, description: "  " }), /needs a description/);
+  assert.throws(() => createSkill(root, { ...ok, description: "d".repeat(MAX_DESCRIPTION_CHARS + 1) }), /description is/);
+  assert.throws(() => createSkill(root, { ...ok, instructions: " " }), /needs instructions/);
+  assert.throws(() => createSkill(root, { ...ok, instructions: "i".repeat(MAX_BODY_CHARS + 1) }), /instructions are/);
+  assert.equal(fs.existsSync(root), false, "nothing is written when the input is refused");
+  createSkill(root, ok);
+  assert.throws(() => createSkill(root, { ...ok, instructions: "other" }), /already exists/);
+  assert.equal(fs.readFileSync(path.join(root, "a-skill", "SKILL.md"), "utf-8").includes("other"), false, "an existing skill is not replaced");
 });

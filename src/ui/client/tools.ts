@@ -20,6 +20,7 @@ export function describeTool(name: string, a: Record<string, unknown>): string {
     case "agent_reopen": return `Reopen ${str(a.id)}`;
     case "agent_kill": return `Stop ${str(a.id)}`;
     case "agent_list": return "List agents";
+    case "skill_create": return `Create skill ${str(a.name)}`;
     case "web_fetch": return `Web: ${clip(str(a.url), 90)}`;
     case "question": return `Question: ${clip(str(a.text), 90)}`;
     case "sleep": return `Sleep ${str(a.seconds)}s`;

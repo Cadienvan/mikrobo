@@ -6,6 +6,7 @@ import { AgentTool } from './models.js';
 import question from './question/index.js';
 import runCode from './run-code/index.js';
 import skill from './skill/index.js';
+import skillCreate from './skill/create.js';
 import sleep from './sleep/index.js';
 import todo from './todo/index.js';
 import webFetch from './web-fetch/index.js';
@@ -18,6 +19,7 @@ export default {
   sleep,
   todo_set: todo,
   skill_load: skill,
+  skill_create: skillCreate,
   question,
   web_fetch: webFetch,
   ...agents,

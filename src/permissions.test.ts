@@ -98,3 +98,16 @@ test("an \"always\" for bash or run_code does not cover leaving the sandbox", as
   assert.equal(request.title, "run a command OUTSIDE the sandbox");
   assert.deepEqual(await escape, { allow: false, reason: "the user denied it" });
 });
+
+test("creating a skill asks every time, and says which skill and where", async () => {
+  const c = new Conversation("p-skill");
+  const first = ask(c, { action: "skill_create", name: "notes", scope: "user", description: "write notes" });
+  const request = (await reply(c, "yes")) as { title: string; detail: string; allowAlways: boolean };
+  assert.equal(request.allowAlways, false);
+  assert.match(request.title, /user skill "notes"/);
+  assert.match(request.detail, /write notes/);
+  assert.deepEqual(await first, { allow: true });
+  const second = ask(c, { action: "skill_create", name: "other", scope: "project", description: "d" });
+  await reply(c, "no");
+  assert.deepEqual(await second, { allow: false, reason: "the user denied it" });
+});

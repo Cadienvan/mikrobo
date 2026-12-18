@@ -10,6 +10,7 @@ export type PermissionRequest = { agentId: string; signal: AbortSignal } & (
   | { action: "bash"; command: string }
   | { action: "unsandboxed"; command: string; reason: string }
   | { action: "web_fetch"; url: string; host: string }
+  | { action: "skill_create"; name: string; scope: "project" | "user"; description: string }
   | { action: "mcp"; server: string; tool: string; args: Record<string, unknown> }
 );
 
@@ -70,6 +71,13 @@ async function evaluate(request: PermissionRequest): Promise<Verdict> {
       };
     case "web_fetch":
       return { ask: true, title: `read a page from ${request.host}`, detail: request.url, allowAlways: true };
+    case "skill_create":
+      return {
+        ask: true,
+        title: `create the ${request.scope} skill "${request.name}"`,
+        detail: `${request.description}\nSkills are instructions the model follows whenever it loads them.`,
+        allowAlways: false,
+      };
     case "mcp": {
       const args = JSON.stringify(request.args ?? {}, null, 2);
       const detail = args.length > MCP_DETAIL_CHARS ? `${args.slice(0, MCP_DETAIL_CHARS)}\n[…]` : args;
