@@ -125,12 +125,18 @@ export type AnalyticsReply = {
 export type McpServerInfo = {
   name: string;
   source: "user" | "project";
-  command: string;
-  args: string[];
-  envKeys: string[];
-  status: "off" | "starting" | "ready" | "error";
+  // stdio
+  command?: string;
+  args?: string[];
+  envKeys?: string[];
+  // remote (streamable HTTP)
+  url?: string;
+  headerKeys?: string[];
+  loggedIn?: boolean;
+  status: "off" | "starting" | "ready" | "error" | "login";
   error?: string;
   tools?: number;
+  authUrl?: string; // with status "login": where to sign in
   enabled: boolean;
 };
 export type McpReply = { servers: McpServerInfo[]; problems: string[]; message?: string; error?: string };

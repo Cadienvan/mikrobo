@@ -41,7 +41,7 @@ test("parseAddArgs: options before the command, everything after it goes to the 
   assert.deepEqual(parseAddArgs(["--project", "-e", "A=1=2", "files", "--env", "B=", "node", "s.js"]), {
     name: "files", scope: "project", command: "node", args: ["s.js"], env: { A: "1=2", B: "" },
   });
-  assert.deepEqual(parseAddArgs(["--", "-odd", "-cmd", "x"]).command, "-cmd");
+  assert.deepEqual((parseAddArgs(["--", "-odd", "-cmd", "x"]) as { command: string }).command, "-cmd");
   assert.throws(() => parseAddArgs(["files"]), /missing name or command/);
   assert.throws(() => parseAddArgs(["--bogus", "a", "b"]), /unknown option: --bogus/);
   assert.throws(() => parseAddArgs(["-e"]), /missing KEY=VALUE after -e/);
@@ -97,4 +97,34 @@ test("removeServer finds the file, asks for a scope when both define it and refr
   assert.equal(await removeServer(p, c, "b", "project"), "Server `b` removed from .mikrobo/mcp.json.");
   assert.equal(await removeServer(p, c, "b"), "Server `b` removed from the user config.");
   assert.deepEqual(read(p.userFile).mcpServers, {});
+});
+
+test("parseAddArgs: a URL makes a remote server, with headers and OAuth options", () => {
+  assert.deepEqual(parseAddArgs(["linear", "https://mcp.example.com/mcp"]), {
+    name: "linear", scope: "user", url: "https://mcp.example.com/mcp", headers: {}, oauth: {},
+  });
+  assert.deepEqual(
+    parseAddArgs(["--project", "-H", "Authorization: Bearer abc:def", "--client-id", "cid", "--client-secret", "cs", "--scope", "read write", "gh", "https://x.example/mcp"]),
+    { name: "gh", scope: "project", url: "https://x.example/mcp", headers: { Authorization: "Bearer abc:def" }, oauth: { clientId: "cid", clientSecret: "cs", scope: "read write" } },
+  );
+  assert.throws(() => parseAddArgs(["a", "https://x.example/mcp", "extra"]), /a URL takes no arguments/);
+  assert.throws(() => parseAddArgs(["-e", "K=v", "a", "https://x.example/mcp"]), /a remote server takes -H/);
+  assert.throws(() => parseAddArgs(["-H", "X: 1", "a", "npx"]), /are for a URL/);
+  assert.throws(() => parseAddArgs(["-H", "no colon secret", "a", "https://x.example"]), (err: Error) => /invalid header/.test(err.message) && !err.message.includes("secret"));
+});
+
+test("addServer and removeServer with a URL: header values never echoed, the login forgotten on removal", async () => {
+  const p = places();
+  const forgotten: string[] = [];
+  p.api.forgetLogin = (url) => void forgotten.push(url);
+  const out = await addServer(p, { name: "remote", scope: "user", url: "https://mcp.example.com/mcp", headers: {}, oauth: {} });
+  assert.match(out, /added to the user config\. It starts disabled: `\/mcp enable remote` to use it in this tab\. If it asks for a login, you get a link/);
+  assert.deepEqual(read(p.userFile).mcpServers.remote, { type: "http", url: "https://mcp.example.com/mcp" });
+  const withHeader = await addServer(p, { name: "keyed", scope: "user", url: "https://k.example.com/mcp", headers: { "X-Api-Key": "s3cret" } });
+  assert.match(withHeader, /Headers: X-Api-Key\./);
+  assert.ok(!withHeader.includes("s3cret"));
+  await assert.rejects(addServer(p, { name: "bad", scope: "user", url: "http://example.com/mcp" }), /must be https/);
+
+  await removeServer(p, new Conversation("m2"), "remote");
+  assert.deepEqual(forgotten, ["https://mcp.example.com/mcp"]);
 });

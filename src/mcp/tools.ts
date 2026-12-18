@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Conversation } from "../conversation.js";
 import { authorize, denial } from "../permissions.js";
 import type { AgentTool } from "../tools/models.js";
-import type { McpCallResult, McpToolInfo } from "./client.js";
+import { McpLoginRequired, type McpCallResult, type McpToolInfo } from "./client.js";
 import type { McpConfigScan } from "./config.js";
 
 export const MAX_TOOL_NAME = 64; // the function-name limit of many models
@@ -87,12 +87,36 @@ export function buildMcpTools(enabled: Map<string, McpToolInfo[]>, api: McpApi):
   return out;
 }
 
+// Tabs that asked to enable a server that needed a login: once the user is back, it is enabled in them.
+const awaitingLogin = new Map<string, Set<Conversation>>();
+
 // Starting a server means running third-party code: it happens only here, at the user's explicit request.
 export async function enableServer(conversation: Conversation, api: McpApi, name: string): Promise<number> {
   if (!api.scan().servers.some((s) => s.name === name)) throw new Error(`MCP server not configured: ${name}`);
-  const tools = await api.tools(name);
+  let tools: McpToolInfo[];
+  try {
+    tools = await api.tools(name);
+  } catch (err) {
+    if (err instanceof McpLoginRequired) awaitingLogin.set(name, (awaitingLogin.get(name) ?? new Set()).add(conversation));
+    throw err;
+  }
+  awaitingLogin.get(name)?.delete(conversation);
   conversation.mcpEnabled.set(name, tools);
   return tools.length;
+}
+
+export type LoginApi = McpApi & { finishLogin(state: string, code: string): Promise<string> };
+
+// The end of an OAuth login: tokens saved, server connected, enabled in the tabs that were waiting for it.
+// The tabs still open, at least: a closed one is skipped.
+export async function completeLogin(api: LoginApi, state: string, code: string): Promise<{ server: string; tools: number; tabs: number }> {
+  const server = await api.finishLogin(state, code);
+  const waiting = [...(awaitingLogin.get(server) ?? [])].filter((c) => !c.closed);
+  awaitingLogin.delete(server);
+  let tools = 0;
+  for (const conversation of waiting) tools = await enableServer(conversation, api, server);
+  if (!waiting.length) tools = (await api.tools(server)).length;
+  return { server, tools, tabs: waiting.length };
 }
 
 export const disableServer = (conversation: Conversation, name: string): boolean => conversation.mcpEnabled.delete(name);

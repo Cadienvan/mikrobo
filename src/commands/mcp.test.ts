@@ -134,7 +134,7 @@ test("/rules with no files says so", { skip: ruleFileIn(USER_DIR, "x") !== null 
 
 test("/help documents /mcp and /rules", async () => {
   const help = await run(new Conversation("c11"), "/help");
-  assert.match(help, /`\/mcp \[add\|remove\|enable\|disable\|tools\|reload\]`/);
+  assert.match(help, /`\/mcp \[add\|remove\|enable\|disable\|tools\|logout\|reload\]`/);
   assert.match(help, /`\/mcp add \[--project\] \[-e KEY=VALUE\]\.\.\. <name> <command> \[args\.\.\.\]`/);
   assert.match(help, /`\/rules`/);
   assert.match(help, /every call asks for your approval/);

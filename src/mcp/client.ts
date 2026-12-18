@@ -1,18 +1,34 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
-import type { McpConfigScan, McpServerDef } from "./config.js";
+import { isHttp, type McpConfigScan, type McpServerDef } from "./config.js";
+import { McpAuthStore, McpOAuthProvider } from "./oauth.js";
 
 export const CONNECT_TIMEOUT_MS = 10_000;
 export const CALL_TIMEOUT_MS = 60_000;
 const MAX_TOOL_PAGES = 20;
 const STDERR_TAIL_CHARS = 2000;
 const ERROR_TAIL_CHARS = 300;
+export const LOGIN_TTL_MS = 10 * 60_000;
 
-export type McpStatus = "off" | "starting" | "ready" | "error";
+export type McpStatus = "off" | "starting" | "ready" | "error" | "login";
 export type McpToolInfo = { name: string; description: string; inputSchema: Record<string, unknown> };
 export type McpCallResult = { content: unknown[]; isError: boolean };
-export type McpInfo = { status: McpStatus; error?: string; tools?: number };
+export type McpInfo = { status: McpStatus; error?: string; tools?: number; authUrl?: string };
+
+// A remote server wants the user to log in: the message carries the link, for the chat and for the model.
+export class McpLoginRequired extends Error {
+  constructor(
+    readonly server: string,
+    readonly authUrl: string,
+  ) {
+    super(`MCP server "${server}" needs a login: open ${authUrl} and sign in, then its tools are ready`);
+  }
+}
+
+type Login = { name: string; transport: StreamableHTTPClientTransport; authUrl: string; expires: number };
 
 type Conn = {
   name: string;
@@ -20,24 +36,37 @@ type Conn = {
   status: McpStatus;
   error?: string;
   client?: Client;
-  transport?: StdioClientTransport;
+  transport?: StdioClientTransport | StreamableHTTPClientTransport;
   tools?: McpToolInfo[];
+  authUrl?: string; // while status is "login"
+  provider?: McpOAuthProvider;
   starting?: Promise<void>;
   closing: boolean; // intentional close: not a server error
   stderrTail: string;
 };
 
-const defKey = ({ command, args, env }: McpServerDef): string => JSON.stringify([command, args, env]);
+const defKey = (def: McpServerDef): string =>
+  isHttp(def) ? JSON.stringify([def.url, def.headers, def.oauth]) : JSON.stringify([def.command, def.args, def.env]);
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 // One server per name, started on first request and shared by all tabs. No I/O at construction.
 export class McpManager {
   private conns = new Map<string, Conn>();
+  private logins = new Map<string, Login>(); // by OAuth state
   private hooked = false;
+  readonly auth?: McpAuthStore;
 
   constructor(
-    private readonly opts: { load: () => McpConfigScan; connectTimeoutMs?: number; callTimeoutMs?: number },
-  ) {}
+    private readonly opts: {
+      load: () => McpConfigScan;
+      connectTimeoutMs?: number;
+      callTimeoutMs?: number;
+      authFile?: string; // where remote servers' tokens are kept; without it, no OAuth
+      redirectUrl?: () => string | undefined; // the page's callback, once the page listens
+    },
+  ) {
+    if (opts.authFile) this.auth = new McpAuthStore(opts.authFile);
+  }
 
   private get connectTimeout(): number {
     return this.opts.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
@@ -54,7 +83,47 @@ export class McpManager {
   info(name: string): McpInfo {
     const conn = this.conns.get(name);
     if (!conn) return { status: "off" };
-    return { status: conn.status, ...(conn.error ? { error: conn.error } : {}), ...(conn.tools ? { tools: conn.tools.length } : {}) };
+    return {
+      status: conn.status,
+      ...(conn.error ? { error: conn.error } : {}),
+      ...(conn.tools ? { tools: conn.tools.length } : {}),
+      ...(conn.status === "login" && conn.authUrl ? { authUrl: conn.authUrl } : {}),
+    };
+  }
+
+  // Whether tokens are saved for a remote server (they may be expired: the refresh token renews them).
+  loggedIn(url: string): boolean {
+    return this.auth?.hasTokens(url) ?? false;
+  }
+
+  // The user came back from the authorization server: the code becomes tokens, and the next request connects with them.
+  // Returns the server's name. The state must be one this process handed out, and recent.
+  async finishLogin(state: string, code: string): Promise<string> {
+    const login = this.logins.get(state);
+    if (!login || login.expires < Date.now()) {
+      this.logins.delete(state);
+      throw new Error("unknown or expired login: enable the server again to get a new link");
+    }
+    this.logins.delete(state);
+    for (const [other, l] of this.logins) if (l.name === login.name) this.logins.delete(other);
+    await login.transport.finishAuth(code);
+    const conn = this.conns.get(login.name);
+    if (conn?.status === "login") await this.drop(conn);
+    return login.name;
+  }
+
+  forgetLogin(url: string): void {
+    this.auth?.forget(url);
+  }
+
+  // Forgets the tokens and the registration kept for a remote server, and closes its connection.
+  async logout(name: string): Promise<boolean> {
+    const def = this.scan().servers.find((s) => s.name === name);
+    if (!def || !isHttp(def)) throw new Error(`not a remote MCP server: ${name}`);
+    const conn = this.conns.get(name);
+    if (conn) await this.drop(conn);
+    for (const [state, l] of this.logins) if (l.name === name) this.logins.delete(state);
+    return this.auth?.forget(def.url) ?? false;
   }
 
   async tools(name: string): Promise<McpToolInfo[]> {
@@ -73,6 +142,7 @@ export class McpManager {
         : { content: [{ type: "text", text: JSON.stringify(result.toolResult ?? result) }], isError: false };
     } catch (err) {
       if (signal?.aborted) throw err;
+      if (err instanceof UnauthorizedError) throw this.needsLogin(conn, conn.transport);
       if (err instanceof McpError && err.code === ErrorCode.RequestTimeout) {
         throw new Error(`Server "${name}" did not respond within ${Math.round(this.callTimeout / 1000)} s`);
       }
@@ -109,11 +179,16 @@ export class McpManager {
       conn = undefined;
     }
     if (conn?.status === "ready") return conn;
+    // A login link already handed out stays valid for a while: asking again does not invalidate it.
+    if (conn?.status === "login" && conn.authUrl && [...this.logins.values()].some((l) => l.name === name && l.expires > Date.now())) {
+      throw new McpLoginRequired(name, conn.authUrl);
+    }
     if (conn?.starting) {
       await conn.starting;
       return conn;
     }
 
+    if (conn?.client) void this.drop(conn); // a connection that lost its login still holds a client; not awaited, so no other start slips in
     const next: Conn = { name, key: defKey(def), status: "starting", closing: false, stderrTail: "" };
     this.conns.set(name, next);
     this.hookExit();
@@ -136,12 +211,44 @@ export class McpManager {
     throw new Error(message);
   }
 
-  private async connect(conn: Conn, def: McpServerDef): Promise<void> {
+  // The SDK has called redirectToAuthorization: the connection waits for the user, with the link to give them.
+  private needsLogin(conn: Conn, transport: Conn["transport"]): Error {
+    const provider = conn.provider;
+    if (!provider?.authUrl || !(transport instanceof StreamableHTTPClientTransport)) {
+      const why = this.auth ? "the server refused the credentials and offered no login" : "there is no place to keep tokens";
+      conn.status = "error";
+      conn.error = `MCP server "${conn.name}" needs a login, but ${why}`;
+      conn.tools = undefined;
+      return new Error(conn.error);
+    }
+    const authUrl = provider.authUrl.href;
+    if (provider.lastState) this.logins.set(provider.lastState, { name: conn.name, transport, authUrl, expires: Date.now() + LOGIN_TTL_MS });
+    conn.status = "login";
+    conn.authUrl = authUrl;
+    conn.error = undefined;
+    conn.tools = undefined;
+    return new McpLoginRequired(conn.name, authUrl);
+  }
+
+  private makeTransport(conn: Conn, def: McpServerDef): StdioClientTransport | StreamableHTTPClientTransport {
+    if (isHttp(def)) {
+      const provider = this.auth ? new McpOAuthProvider(this.auth, def.url, def.oauth, this.opts.redirectUrl?.()) : undefined;
+      conn.provider = provider;
+      return new StreamableHTTPClientTransport(new URL(def.url), {
+        ...(provider ? { authProvider: provider } : {}),
+        requestInit: { headers: def.headers },
+      });
+    }
     // The transport merges env into a minimal environment (HOME, PATH, USER…): MIKROBO's environment does not reach the server.
     const transport = new StdioClientTransport({ command: def.command, args: def.args, env: def.env, stderr: "pipe" });
     transport.stderr?.on("data", (chunk: Buffer) => {
       conn.stderrTail = (conn.stderrTail + chunk.toString()).slice(-STDERR_TAIL_CHARS);
     });
+    return transport;
+  }
+
+  private async connect(conn: Conn, def: McpServerDef): Promise<void> {
+    const transport = this.makeTransport(conn, def);
     const client = new Client({ name: "mikrobo", version: "0.1.0" });
     conn.client = client;
     conn.transport = transport;
@@ -162,9 +269,12 @@ export class McpManager {
       conn.status = "ready";
       conn.error = undefined;
     } catch (err) {
+      conn.closing = true; // closing a transport that failed is not a server error
       await transport.close().catch(() => {}); // a badly started process must not stay alive
+      conn.closing = false;
       conn.client = undefined;
       conn.transport = undefined;
+      if (err instanceof UnauthorizedError) throw this.needsLogin(conn, transport);
       this.fail(conn, `MCP server "${def.name}" not started: ${messageOf(err)}${this.tailOf(conn)}`);
     } finally {
       clearTimeout(timer);
@@ -205,7 +315,7 @@ export class McpManager {
     this.hooked = true;
     const killAll = () => {
       for (const conn of this.conns.values()) {
-        const pid = conn.transport?.pid;
+        const pid = conn.transport instanceof StdioClientTransport ? conn.transport.pid : null;
         if (pid) {
           try {
             process.kill(pid, "SIGTERM");

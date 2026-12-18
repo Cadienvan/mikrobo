@@ -18,6 +18,10 @@
       "command": "npx",
       "args": ["-y", "mcp-server-package-name"],
       "env": { "VARIABLE_NAME": "value" }
+    },
+    "example-remote": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp"
     }
   }
 }

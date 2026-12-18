@@ -2,13 +2,14 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 export type McpSource = "user" | "project";
-export type McpServerDef = {
-  name: string;
-  source: McpSource;
-  command: string;
-  args: string[];
-  env: Record<string, string>;
-};
+// OAuth settings for a remote server: only for one that wants a pre-registered client, or a narrower scope.
+// Without them MIKROBO registers itself with the server's authorization server (dynamic client registration).
+export type McpOAuthConfig = { clientId?: string; clientSecret?: string; scope?: string };
+export type McpStdioDef = { name: string; source: McpSource; command: string; args: string[]; env: Record<string, string> };
+// A remote server over streamable HTTP. headers may hold a static token; otherwise the login is OAuth, from the page.
+export type McpHttpDef = { name: string; source: McpSource; url: string; headers: Record<string, string>; oauth: McpOAuthConfig };
+export type McpServerDef = McpStdioDef | McpHttpDef;
+export const isHttp = (def: McpServerDef): def is McpHttpDef => "url" in def;
 export type McpConfigScan = { servers: McpServerDef[]; problems: string[] };
 
 // The name ends up in tool names (mcp__<server>__<tool>) and in commands: single - and _ separators only (never "__"), no spaces.
@@ -20,14 +21,56 @@ export const projectMcpFile = (workspace: string): string => path.join(workspace
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-// A problem never names env values: they could be secrets.
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+const isStringMap = (value: unknown): value is Record<string, string> =>
+  isRecord(value) && Object.values(value).every((v) => typeof v === "string");
+
+// https only, except on this machine: a token must never travel in clear text. No credentials inside the URL.
+export function checkServerUrl(text: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return "url is not a valid URL";
+  }
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && LOOPBACK.has(url.hostname))) {
+    return "url must be https (http only for localhost)";
+  }
+  if (url.username || url.password) return "url must not contain credentials: use headers";
+  return null;
+}
+
+function parseHttpEntry(name: string, source: McpSource, raw: Record<string, unknown>): McpHttpDef | string {
+  if (raw.command !== undefined) return "give either command (stdio) or url (http), not both";
+  if (typeof raw.url !== "string" || !raw.url.trim()) return "missing url (non-empty string)";
+  const urlProblem = checkServerUrl(raw.url.trim());
+  if (urlProblem) return urlProblem;
+
+  const headers = raw.headers ?? {};
+  if (!isStringMap(headers) || !Object.keys(headers).every((k) => HEADER_NAME.test(k))) {
+    return "headers must be an object of header names and string values";
+  }
+  const oauth = raw.oauth ?? {};
+  if (!isStringMap(oauth) || !Object.keys(oauth).every((k) => ["clientId", "clientSecret", "scope"].includes(k))) {
+    return "oauth must be an object with clientId, clientSecret, scope (strings)";
+  }
+  if (oauth.clientSecret !== undefined && !oauth.clientId) return "oauth.clientSecret needs oauth.clientId";
+  return { name, source, url: raw.url.trim(), headers, oauth };
+}
+
+// A problem never names env or header values: they could be secrets.
 function parseEntry(name: string, source: McpSource, raw: unknown): McpServerDef | string {
   if (!SERVER_NAME.test(name) || name.length > MAX_SERVER_NAME) {
     return `invalid name (letters, digits, single - and _, at most ${MAX_SERVER_NAME} characters)`;
   }
   if (!isRecord(raw)) return "the configuration must be an object";
-  if (raw.type !== undefined && raw.type !== "stdio") return `transport "${String(raw.type)}" not supported: stdio only`;
-  if (raw.url !== undefined) return "remote servers (url) are not supported: stdio only";
+  if (raw.type === "sse") return "the SSE transport is not supported: use the server's streamable HTTP url";
+  if (raw.type === "http" || raw.type === "streamable-http" || (raw.type === undefined && raw.url !== undefined)) {
+    return parseHttpEntry(name, source, raw);
+  }
+  if (raw.type !== undefined && raw.type !== "stdio") return `transport "${String(raw.type)}" not supported: stdio or http`;
+  if (raw.url !== undefined) return "give either command (stdio) or url (http), not both";
   if (typeof raw.command !== "string" || !raw.command.trim()) return "missing command (non-empty string)";
 
   const args = raw.args ?? [];
@@ -92,7 +135,15 @@ export function loadMcpConfig(userFile: string, workspace: string): McpConfigSca
   return { servers: [...merged.values()].sort((a, b) => a.name.localeCompare(b.name)), problems };
 }
 
-export type McpServerInput = { command: string; args?: string[]; env?: Record<string, string> };
+export type McpServerInput =
+  | { command: string; args?: string[]; env?: Record<string, string> }
+  | { url: string; headers?: Record<string, string>; oauth?: McpOAuthConfig };
+
+const nonEmpty = <T extends object>(key: string, value: T | undefined) => (value && Object.keys(value).length ? { [key]: value } : {});
+function toEntry(input: McpServerInput): Record<string, unknown> {
+  if ("url" in input) return { type: "http", url: input.url, ...nonEmpty("headers", input.headers), ...nonEmpty("oauth", input.oauth) };
+  return { command: input.command, ...(input.args?.length ? { args: input.args } : {}), ...nonEmpty("env", input.env) };
+}
 
 // Adds (entry) or removes (null) one server in a config file, keeping every other key as it was.
 // A file that exists but is not a JSON object is never overwritten: it may hold API keys.
@@ -118,7 +169,7 @@ export function writeMcpServer(file: string, name: string, entry: McpServerInput
   if (raw.mcpServers !== undefined && !isRecord(raw.mcpServers)) throw new Error(`${path.basename(file)}: mcpServers must be an object`);
   const servers: Record<string, unknown> = { ...((raw.mcpServers as Record<string, unknown>) ?? {}) };
   if (entry) {
-    const value = { command: entry.command, ...(entry.args?.length ? { args: entry.args } : {}), ...(entry.env && Object.keys(entry.env).length ? { env: entry.env } : {}) };
+    const value = toEntry(entry);
     const parsed = parseEntry(name, "user", value);
     if (typeof parsed === "string") throw new Error(`server "${name}": ${parsed}`);
     servers[name] = value;

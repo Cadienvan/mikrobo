@@ -27,9 +27,12 @@ import { WORKSPACE } from "../tools/files/paths.js";
 import { USER_DIR } from "../user-dir.js";
 import { workspaceFiles } from "../mentions.js";
 import { mcpPlaces } from "../commands/mcp.js";
-import { mcp } from "../mcp/default.js";
+import { McpLoginRequired } from "../mcp/client.js";
+import { isHttp } from "../mcp/config.js";
+import { mcp, setOAuthRedirect } from "../mcp/default.js";
 import { addServer, removeServer } from "../mcp/manage.js";
-import { disableServer, enableServer } from "../mcp/tools.js";
+import { completeLogin, disableServer, enableServer } from "../mcp/tools.js";
+import { stateChanged } from "../hub.js";
 import { pushWebInput } from "./inbox.js";
 import { serveStatic } from "./static.js";
 import { tabView } from "./tab-view.js";
@@ -38,6 +41,7 @@ const DEFAULT_PORT = Number(process.env.UI_PORT) || 4242;
 const PORT_ATTEMPTS = 10;
 const MAX_BODY_BYTES = 64 * 1024;
 const TOKEN_HEADER = "x-mikrobo-token";
+const OAUTH_CALLBACK = "/oauth/callback";
 const ANSWERS: Answer[] = ["yes", "no", "always"];
 
 function readHistory(sessionId: string): unknown[] {
@@ -156,22 +160,26 @@ async function writeConfig(body: any): Promise<string | null> {
   return null;
 }
 
-// What the page shows of the MCP servers: command and arguments, but only the names of env variables (values may be secrets).
+// What the page shows of the MCP servers: command and arguments, or the URL, but only the names of env variables and
+// headers (values may be secrets). Tokens never leave the server: only whether there are some.
 function readMcp(conversation: Conversation) {
   const { servers, problems } = mcp.scan();
   return {
     servers: servers.map((s) => ({
       name: s.name,
       source: s.source,
-      command: s.command,
-      args: s.args,
-      envKeys: Object.keys(s.env),
+      ...(isHttp(s)
+        ? { url: s.url, headerKeys: Object.keys(s.headers), loggedIn: mcp.loggedIn(s.url) }
+        : { command: s.command, args: s.args, envKeys: Object.keys(s.env) }),
       ...mcp.info(s.name),
       enabled: conversation.mcpEnabled.has(s.name),
     })),
     problems,
   };
 }
+
+const isStringMap = (value: unknown): value is Record<string, string> =>
+  typeof value === "object" && value !== null && !Array.isArray(value) && Object.values(value).every((v) => typeof v === "string");
 
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === "string");
 
@@ -180,17 +188,35 @@ async function changeMcp(conversation: Conversation, body: any): Promise<string>
   const { action, name, scope } = body ?? {};
   if (typeof name !== "string" || !name) throw new Error("missing name");
   if (scope !== undefined && scope !== "user" && scope !== "project") throw new Error("invalid scope");
+  if (action === "add" && body.url !== undefined) {
+    const { url, headers = {}, oauth = {} } = body;
+    if (typeof url !== "string" || !url.trim()) throw new Error("missing url");
+    if (!isStringMap(headers)) throw new Error("headers must be an object with string values");
+    if (!isStringMap(oauth)) throw new Error("oauth must be an object with string values");
+    const cleanOauth = Object.fromEntries(Object.entries(oauth).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()]));
+    return addServer(mcpPlaces(), { name, scope: scope ?? "user", url: url.trim(), headers, oauth: cleanOauth });
+  }
   if (action === "add") {
     const { command, args = [], env = {} } = body;
     if (typeof command !== "string" || !command.trim()) throw new Error("missing command");
     if (!isStrings(args)) throw new Error("args must be a list of strings");
-    if (typeof env !== "object" || env === null || Array.isArray(env) || !Object.values(env).every((v) => typeof v === "string")) {
-      throw new Error("env must be an object with string values");
-    }
+    if (!isStringMap(env)) throw new Error("env must be an object with string values");
     return addServer(mcpPlaces(), { name, scope: scope ?? "user", command: command.trim(), args, env });
   }
   if (action === "remove") return removeServer(mcpPlaces(), conversation, name, scope);
-  if (action === "enable") return `${await enableServer(conversation, mcp, name)} tools`;
+  if (action === "logout") {
+    disableServer(conversation, name);
+    return (await mcp.logout(name)) ? `Logged out of ${name}.` : `No login saved for ${name}.`;
+  }
+  if (action === "enable") {
+    try {
+      return `${await enableServer(conversation, mcp, name)} tools`;
+    } catch (err) {
+      // Not an error for the page: the dialog shows the link from the server's status.
+      if (err instanceof McpLoginRequired) return `${name} needs a login: use its Sign in button.`;
+      throw err;
+    }
+  }
   if (action === "disable") return String(disableServer(conversation, name));
   throw new Error("invalid action");
 }
@@ -214,6 +240,45 @@ async function openSessionTab(session: string): Promise<Conversation> {
   if (typeof saved === "string") throw new Error(saved);
   const { config } = await resumableConfig(saved);
   return sessionOpenIn(saved.id) ?? openConversation(saved.id, saved.messages, config);
+}
+
+const escapeHtml = (text: string): string =>
+  text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+function loginPage(res: http.ServerResponse, status: number, title: string, text: string): void {
+  res
+    .writeHead(status, {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+    })
+    .end(
+      `<!doctype html><meta charset="utf-8"><title>${escapeHtml(title)} · MIKROBO</title>` +
+        `<body style="font:15px system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem;color:#222">` +
+        `<h1 style="font-size:1.3rem">${escapeHtml(title)}</h1><p>${escapeHtml(text)}</p></body>`,
+    );
+}
+
+// The authorization server sends the browser back here after the login. No page token (it is a plain navigation from
+// another site): the OAuth state is what proves the login started here, and it is checked by the MCP manager.
+async function oauthCallback(url: URL, res: http.ServerResponse): Promise<void> {
+  const state = url.searchParams.get("state") ?? "";
+  const code = url.searchParams.get("code") ?? "";
+  const error = url.searchParams.get("error");
+  if (error) {
+    const detail = url.searchParams.get("error_description");
+    return loginPage(res, 400, "Login not completed", `The server answered: ${error}${detail ? ` (${detail})` : ""}. Enable the server again to retry.`);
+  }
+  if (!state || !code) return loginPage(res, 400, "Login not completed", "The link is missing its code or state.");
+  try {
+    const done = await completeLogin(mcp, state, code);
+    stateChanged();
+    const where = done.tabs ? `its ${done.tools} tools are enabled in the tab that asked for it` : `enable it in a tab to use its ${done.tools} tools`;
+    loginPage(res, 200, `Signed in to ${done.server}`, `Done: ${where}. You can close this page and go back to MIKROBO.`);
+  } catch (err: any) {
+    loginPage(res, 400, "Login not completed", err?.message ?? String(err));
+  }
 }
 
 function readJson(req: http.IncomingMessage): Promise<any> {
@@ -285,6 +350,7 @@ export async function startUi(): Promise<{ url: string; close: () => Promise<voi
       // Decide on the normalized path, the same one used for routing: "/./api/input" must require the token.
       const reject = check(req, url.pathname.startsWith("/api/"));
       if (reject) return void res.writeHead(403, { "content-type": "text/plain" }).end(reject);
+      if (req.method === "GET" && url.pathname === OAUTH_CALLBACK) return await oauthCallback(url, res);
       if (!url.pathname.startsWith("/api/")) return serveStatic(webRoot, req, res, url.pathname);
 
       // Every api request belongs to the tab given in ?tab=. Only the stream falls back to the first one if the tab is gone:
@@ -424,6 +490,7 @@ export async function startUi(): Promise<{ url: string; close: () => Promise<voi
     try {
       await listen(server, DEFAULT_PORT + attempt);
       port = (server.address() as AddressInfo).port;
+      setOAuthRedirect(`http://127.0.0.1:${port}${OAUTH_CALLBACK}`);
       const close = () => new Promise<void>((resolve) => (server.closeAllConnections(), server.close(() => resolve())));
       return { url: `http://localhost:${port}/?token=${token}`, close };
     } catch (err: any) {

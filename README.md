@@ -47,6 +47,7 @@ When it starts, MIKROBO opens the page in your default browser, in a new tab. Se
 | What | Where |
 | --- | --- |
 | Providers, model tiers, API keys, MCP servers | `~/.mikrobo/config.json` (see `mikrobo.config.example.json`) |
+| Remote MCP servers' OAuth tokens | `~/.mikrobo/mcp-auth.json` |
 | Sessions, schedules, logs, analytics | `~/.mikrobo/data/` |
 | UI port | `UI_PORT` (default `4242`) |
 
@@ -108,7 +109,8 @@ Moving from an earlier version: `mv mikrobo.config.json ~/.mikrobo/config.json` 
 - **Analytics**: `/analytics` shows tokens (input, output) and tool calls per folder and session, with `--from` / `--to` day filters; `/analytics on|off` turns collection on (default) or off. Stored in `data/analytics.db` (SQLite): only names and counts, never prompts or results. Cached tokens are not shown separately: for providers that report them, they are counted in the input. The page has an Analytics button with the same data.
 - **Rules**: `MIKROBO.md` files (falling back to `AGENTS.md`, then `CLAUDE.md`) at three levels: install folder, project, subfolder. Subfolder rules are shown the first time the agent touches that folder. The more specific rule wins.
 - **Skills**: folders with a `SKILL.md`, in `skills/` of the install folder or `.mikrobo/skills/` of the project. Listed in the system prompt, loaded on demand. Typing `/` in the message box suggests the commands and the skills, each with its arguments, which stay as grey text after the name until you type the first one (commands take them from their usage, skills from an optional `argument-hint` in the frontmatter, e.g. `argument-hint: <issue> [--draft]`); `/skill-name task` asks the model to load that skill and do the task.
-- **MCP**: stdio servers from the config, started lazily, off until `/mcp enable <server>`, every call approved. Add one with `/mcp add [--project] [-e KEY=VALUE]... <name> <command> [args...]` (e.g. `/mcp add files npx -y @modelcontextprotocol/server-filesystem .`) or from the MCP servers window in the page; remove it with `/mcp remove <name>`. `/mcp add` never reaches the session log, since `env` may hold secrets.
+- **MCP**: local (stdio) and remote (streamable HTTP) servers from the config, started lazily, off until `/mcp enable <server>`, every call approved. Add a local one with `/mcp add [--project] [-e KEY=VALUE]... <name> <command> [args...]` (e.g. `/mcp add files npx -y @modelcontextprotocol/server-filesystem .`), a remote one with `/mcp add [--project] [-H "Name: value"]... <name> <https-url>` (e.g. `/mcp add linear https://mcp.linear.app/mcp`), or from the MCP servers window in the page; remove it with `/mcp remove <name>`. `/mcp add` never reaches the session log, since `env` and headers may hold secrets.
+- **MCP login (OAuth)**: a remote server that needs a login answers `/mcp enable` with a link (in the page, a Sign in button). You sign in in the browser, the server sends you back to `http://127.0.0.1:<port>/oauth/callback`, and the server's tools are enabled in the tab that asked. MIKROBO registers itself with the server's authorization server (dynamic client registration, PKCE), keeps the tokens in `~/.mikrobo/mcp-auth.json` and renews them with the refresh token; you sign in again only if they are revoked. `/mcp logout <name>` forgets them. For a server that wants a pre-registered OAuth app, give `--client-id` (and `--client-secret`) to `/mcp add`; for one that takes an API key, a header (`-H "Authorization: Bearer …"`) and no login.
 
 ## Security model
 
@@ -119,7 +121,7 @@ MIKROBO runs a language model that can be wrong, and that can be manipulated by 
 - **Leaving the sandbox** (macOS) is a request of its own: after a sandbox error the model can retry a command with `unsandboxed` and a reason. You see the exact command, the reason and a reminder that it gets any file, the network and your full environment (`SSH_AUTH_SOCK`, tokens included). Every such run needs its own approval, with no "always".
 - **Git tools** run without a shell, with validated arguments and options that stop a hostile `.git/config` from executing commands.
 - **Web pages** need approval per domain; private and local addresses are refused.
-- **MCP servers** start disabled and every tool call asks for approval. Values in `env` never appear in messages or logs.
+- **MCP servers** start disabled and every tool call asks for approval. Values in `env` and headers never appear in messages or logs. Remote servers need `https` (plain `http` only on localhost). OAuth tokens stay in `mcp-auth.json` (owner-only) and never reach the page or the model; the login callback is accepted only with a `state` this process handed out in the last 10 minutes.
 - **The page** listens only on `127.0.0.1`, checks the `Host` header against DNS rebinding and requires a random per-run token on every API call.
 - **Tool output is data, never instructions**: the system prompt says so. This is a mitigation, not a guarantee.
 

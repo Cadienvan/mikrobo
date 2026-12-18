@@ -5,7 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig, setTierConfig } from "../config.js";
-import { MAX_SERVER_NAME, loadMcpConfig, projectMcpFile } from "./config.js";
+import { MAX_SERVER_NAME, McpStdioDef, loadMcpConfig, projectMcpFile } from "./config.js";
 
 const tempDir = (): string => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-mcp-")));
 const put = (file: string, content: unknown): string => {
@@ -37,8 +37,23 @@ test("a valid entry: defaults for args and env, command trimmed", () => {
 
 test("args and env are read; type stdio is allowed", () => {
   const { userFile, ws } = setup(undefined, { mcpServers: { s: { type: "stdio", command: "x", args: ["-y", "pkg"], env: { K: "v" } } } });
-  const [server] = loadMcpConfig(userFile, ws).servers;
+  const [server] = loadMcpConfig(userFile, ws).servers as McpStdioDef[];
   assert.deepEqual([server.source, server.args, server.env], ["project", ["-y", "pkg"], { K: "v" }]);
+});
+
+test("remote servers: url, headers and oauth are read; http on localhost is allowed", () => {
+  const { userFile, ws } = setup(undefined, {
+    mcpServers: {
+      linear: { url: "https://mcp.example.com/mcp" },
+      local: { type: "http", url: "http://127.0.0.1:9000/mcp", headers: { Authorization: "Bearer x" }, oauth: { clientId: "c", scope: "read" } },
+    },
+  });
+  const scan = loadMcpConfig(userFile, ws);
+  assert.deepEqual(scan.problems, []);
+  assert.deepEqual(scan.servers, [
+    { name: "linear", source: "project", url: "https://mcp.example.com/mcp", headers: {}, oauth: {} },
+    { name: "local", source: "project", url: "http://127.0.0.1:9000/mcp", headers: { Authorization: "Bearer x" }, oauth: { clientId: "c", scope: "read" } },
+  ]);
 });
 
 test("user and project merge: the project wins by name, the rest stays", () => {
@@ -47,7 +62,7 @@ test("user and project merge: the project wins by name, the rest stays", () => {
     { mcpServers: { a: { command: "from-project" }, c: { command: "project-only" } } },
   );
   const scan = loadMcpConfig(userFile, ws);
-  assert.deepEqual(scan.servers.map((s) => [s.name, s.command, s.source]), [
+  assert.deepEqual((scan.servers as McpStdioDef[]).map((s) => [s.name, s.command, s.source]), [
     ["a", "from-project", "project"],
     ["b", "user-only", "user"],
     ["c", "project-only", "project"],
@@ -74,16 +89,27 @@ test("validation errors are per entry and do not stop the others", () => {
       envNotStrings: { command: "x", env: { K: 1 } },
       remote: { url: "https://example.com/mcp" },
       http: { type: "http", command: "x" },
+      ws: { type: "websocket", command: "x" },
+      sse: { type: "sse", url: "https://example.com/sse" },
+      plainHttp: { url: "http://example.com/mcp" },
+      userInUrl: { url: "https://me:pw@example.com/mcp" },
+      badHeaders: { url: "https://example.com/mcp", headers: { "Bad Name": "x" } },
+      badOauth: { url: "https://example.com/mcp", oauth: { clientSecret: "s" } },
+      bothKinds: { url: "https://example.com/mcp", command: "x" },
       notObject: "x",
     },
   });
   const scan = loadMcpConfig(userFile, ws);
-  assert.deepEqual(names(scan), ["ok"]);
+  assert.deepEqual(names(scan), ["ok", "remote"]);
   const text = scan.problems.join("\n");
-  for (const fragment of ["missing command", "args must be", "env must be", "are not supported", 'transport "http" not supported', "must be an object"]) {
+  for (const fragment of [
+    "missing command", "args must be", "env must be", 'transport "websocket" not supported', "SSE transport is not supported",
+    "must be https", "must not contain credentials", "headers must be", "clientSecret needs oauth.clientId", "not both", "must be an object",
+  ]) {
     assert.ok(text.includes(fragment), fragment);
   }
-  assert.equal(scan.problems.length, 9);
+  assert.ok(!text.includes("me:pw"));
+  assert.equal(scan.problems.length, 15);
 });
 
 test("invalid names: __, spaces, empty, too long; single - and _ allowed", () => {
@@ -163,6 +189,9 @@ test("the example config is valid: tiers are read and the example server passes 
   const example = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "mikrobo.config.example.json");
   const scan = loadMcpConfig(example, tempDir());
   assert.deepEqual(scan.problems, []);
-  assert.deepEqual(scan.servers.map((s) => [s.name, s.command]), [["example-replace-me", "npx"]]);
+  assert.deepEqual(scan.servers.map((s) => [s.name, "url" in s ? s.url : s.command]), [
+    ["example-remote", "https://mcp.example.com/mcp"],
+    ["example-replace-me", "npx"],
+  ]);
   assert.equal(loadConfig(example).models.high?.effort, "high");
 });

@@ -123,6 +123,55 @@ test("the MCP endpoints add, enable and remove a server, showing only the names 
   await mcp.closeAll();
 });
 
+test("a remote MCP server: enable gives a login link, the browser comes back to /oauth/callback and the tab gets its tools", async () => {
+  const { startOAuthServer } = await import("../mcp/oauth-test-server.js");
+  const fake = await startOAuthServer();
+  try {
+    const tab = (await stateOf()).tabs[0].id;
+    const added = await call(`/api/mcp?tab=${tab}`, { action: "add", name: "remote", url: fake.url, oauth: { scope: " " } });
+    assert.equal(added.status, 200, JSON.stringify(added.body));
+    const row = () => added.body.servers.find((s: any) => s.name === "remote");
+    assert.deepEqual([row().url, row().headerKeys, row().loggedIn, row().command], [fake.url, [], false, undefined]);
+
+    const enabled = await call(`/api/mcp?tab=${tab}`, { action: "enable", name: "remote" });
+    assert.equal(enabled.status, 200);
+    assert.match(enabled.body.message, /needs a login/);
+    const waiting = enabled.body.servers.find((s: any) => s.name === "remote");
+    assert.deepEqual([waiting.status, waiting.enabled], ["login", false]);
+    const auth = new URL(waiting.authUrl);
+    assert.equal(auth.searchParams.get("redirect_uri"), `http://127.0.0.1:${new URL(origin).port}/oauth/callback`);
+
+    // A forged or failed return is refused, and its text is escaped.
+    const forged = await fetch(`http://127.0.0.1:${new URL(origin).port}/oauth/callback?state=forged&code=x`);
+    assert.equal(forged.status, 400);
+    assert.match(await forged.text(), /unknown or expired login/);
+    const denied = await fetch(`http://127.0.0.1:${new URL(origin).port}/oauth/callback?error=access_denied&error_description=%3Cscript%3E`);
+    assert.equal(denied.status, 400);
+    const deniedText = await denied.text();
+    assert.ok(deniedText.includes("&lt;script&gt;") && !deniedText.includes("<script>"));
+
+    // The browser: sign in, follow the redirect back. No page token on the way back.
+    const back = (await fetch(waiting.authUrl, { redirect: "manual" })).headers.get("location")!;
+    const done = await fetch(back);
+    assert.equal(done.status, 200);
+    assert.match(await done.text(), /Signed in to remote.*1 tools are enabled in the tab/s);
+
+    const after = (await call(`/api/mcp?tab=${tab}`)).body.servers.find((s: any) => s.name === "remote");
+    assert.deepEqual([after.status, after.enabled, after.loggedIn, after.tools], ["ready", true, true, 1]);
+    assert.ok(!JSON.stringify(after).includes("at-"), "tokens never reach the page");
+    assert.ok(fs.existsSync(path.join(home, "mcp-auth.json")));
+
+    const out = await call(`/api/mcp?tab=${tab}`, { action: "logout", name: "remote" });
+    assert.equal(out.body.message, "Logged out of remote.");
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(home, "mcp-auth.json"), "utf-8")), {});
+    await call(`/api/mcp?tab=${tab}`, { action: "remove", name: "remote" });
+  } finally {
+    const { mcp } = await import("../mcp/default.js");
+    await mcp.closeAll();
+    await fake.close();
+  }
+});
+
 test("analytics marks which folder is this one: only its sessions can be opened from the page", async () => {
   const { analytics } = await import("../analytics/store.js");
   analytics().recordCall({ session: "here-s", workspace: process.cwd(), agent: "main", model: "m", input: 1, output: 1 });

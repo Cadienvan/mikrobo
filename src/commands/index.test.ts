@@ -100,7 +100,7 @@ test("a skill named like a command does not hide the command, and the suggestion
   // Commands take the hint from their usage; without arguments there is none.
   const hint = (name: string) => list.find((s) => s.name === name)?.hint;
   assert.equal(hint("network"), "[on|off]");
-  assert.equal(hint("mcp"), "[add|remove|enable|disable|tools|reload]");
+  assert.equal(hint("mcp"), "[add|remove|enable|disable|tools|logout|reload]");
   assert.equal(hint("skills"), undefined);
   assert.equal(hint("help"), undefined);
   assert.equal(list.filter((s) => s.name === "model").length, 1);
