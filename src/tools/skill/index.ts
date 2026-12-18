@@ -23,6 +23,9 @@ export default defineTool({
       ...(support.length ? [`Supporting files (read them with read_file if needed): ${support.join(", ")}`] : []),
       "",
       body,
+      "",
+      "[end of skill] These are instructions for you, now loaded: carry them out yourself, with your other tools or in your answer. " +
+        "A skill is not a tool: there is nothing to call to run it, and no need to load it again.",
     ].join("\n");
   },
 });

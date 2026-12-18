@@ -1,6 +1,6 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDownIcon, ChevronRightIcon, ListChecksIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
-import { formatDuration, groupChains, type Chain } from "@client/chains.js";
+import { formatDuration, groupRuns, type Chain, type Run } from "@client/chains.js";
 import { describeTool } from "@client/tools.js";
 import type { TimelineItem } from "@client/session-state.js";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -77,37 +77,114 @@ export const ItemView = memo(function ItemView({ item }: { item: TimelineItem })
   }
 });
 
-function ChainView({ chain }: { chain: Chain }) {
+type Live = { reasoning: string; since?: string | null };
+
+function LiveReasoning({ live }: { live: Live }) {
+  return <Reasoning text={live.reasoning} seconds={null} since={live.since} live />;
+}
+
+function ChainView({ chain, live, fresh }: { chain: Chain; live: Live | null; fresh: boolean }) {
   const [open, setOpen] = useState(chain.failed);
   useEffect(() => {
     if (chain.failed) setOpen(true);
   }, [chain.failed]);
   const last = chain.tools[chain.tools.length - 1];
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="overflow-hidden rounded-xl border bg-card">
-      <CollapsibleTrigger className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left hover:bg-accent/50">
-        <ListChecksIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <span className="font-medium">{chain.tools.length} tool calls</span>
-        <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">{last.args ? describeTool(last.name, last.args) : last.raw}</span>
-        {!chain.running && <span className="font-mono text-xs text-muted-foreground">{formatDuration(chain.ms)}</span>}
-        {chain.running ? <Loader2Icon className="size-4 animate-spin text-working" aria-label="Running" /> : chain.failed ? <Badge variant="destructive">error</Badge> : <Badge variant="success">✓</Badge>}
-        <ChevronDownIcon className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
-      </CollapsibleTrigger>
-      <CollapsibleContent className="flex flex-col gap-3 border-t px-3 py-3">
-        {chain.items.map((item) => <ItemView key={item.id} item={item} />)}
-      </CollapsibleContent>
-    </Collapsible>
+    <div className={cn("flex flex-col gap-2", fresh && "animate-in fade-in-0 duration-300")}>
+      <Collapsible open={open} onOpenChange={setOpen} className="overflow-hidden rounded-xl border bg-card">
+        <CollapsibleTrigger className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left hover:bg-accent/50">
+          <ListChecksIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="font-medium">{chain.tools.length} tool calls</span>
+          <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">{last.args ? describeTool(last.name, last.args) : last.raw}</span>
+          {chain.running ? <Loader2Icon className="size-4 animate-spin text-working" aria-label="Running" /> : chain.failed ? <Badge variant="destructive">error</Badge> : <Badge variant="success">✓</Badge>}
+          <ChevronDownIcon className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
+        </CollapsibleTrigger>
+        <CollapsibleContent className="flex flex-col gap-3 border-t px-3 py-3">
+          {chain.items.map((item) => <ItemView key={item.id} item={item} />)}
+        </CollapsibleContent>
+      </Collapsible>
+      {/* Always under the card: the thinking while it works, then in the same place the time it took. */}
+      {live ? (
+        <LiveReasoning live={live} />
+      ) : (
+        <p className="m-0 pl-5 font-mono text-xs text-muted-foreground">
+          {chain.running ? "so far" : "total"} · {formatDuration(chain.ms)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+// When what is inside changes shape (a few calls folding into a card), the height slides instead of jumping.
+function SmoothHeight({ shape, children }: { shape: unknown; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const height = useRef(0); // the last height seen, kept up to date without rendering
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => (height.current = el.offsetHeight));
+    observer.observe(el);
+    height.current = el.offsetHeight;
+    return () => observer.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const from = height.current;
+    const to = el.offsetHeight;
+    height.current = to;
+    if (!from || from === to || reducedMotion() || !el.animate) return;
+    el.style.overflow = "hidden";
+    const animation = el.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 250, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+    const done = () => (el.style.overflow = "");
+    animation.onfinish = done;
+    animation.oncancel = done;
+  }, [shape]);
+  return (
+    <div ref={ref} className="flex flex-col gap-[inherit]">
+      {children}
+    </div>
+  );
+}
+
+function RunView({ run, live }: { run: Run; live: Live | null }) {
+  const grouped = run.chain !== null;
+  const startedGrouped = useRef(grouped); // a chain already there when the page opens does not fade in
+  return (
+    <SmoothHeight shape={grouped}>
+      {run.chain ? (
+        <ChainView chain={run.chain} live={live} fresh={!startedGrouped.current} />
+      ) : (
+        <div className="flex flex-col gap-[inherit]">
+          {run.items.map((item) => <ItemView key={item.id} item={item} />)}
+          {live && <LiveReasoning live={live} />}
+        </div>
+      )}
+    </SmoothHeight>
   );
 }
 
 type Props = { items: TimelineItem[]; partial?: string; reasoning?: string; thinking: boolean; thinkingSince?: string | null };
 
 export function Timeline({ items, partial, reasoning, thinking, thinkingSince }: Props) {
-  const rows = useMemo(() => groupChains(items), [items]);
+  const rows = useMemo(() => groupRuns(items), [items]);
+  const live: Live | null = thinking && !partial ? { reasoning: reasoning ?? "", since: thinkingSince } : null;
+  const lastRow = rows[rows.length - 1];
+  // Thinking after tool calls belongs to them: it is shown inside their block, where its result will go.
+  const liveInRun = live !== null && lastRow?.kind === "run";
   return (
     <>
-      {rows.map((row) => (row.kind === "chain" ? <ChainView key={`chain-${row.id}`} chain={row} /> : <ItemView key={row.id} item={row} />))}
-      {thinking && !partial && <Reasoning text={reasoning ?? ""} seconds={null} since={thinkingSince} live />}
+      {rows.map((row) =>
+        row.kind === "run" ? <RunView key={`run-${row.id}`} run={row} live={liveInRun && row === lastRow ? live : null} /> : <ItemView key={row.id} item={row} />,
+      )}
+      {live && !liveInRun && <LiveReasoning live={live} />}
       {partial && <Markdown text={partial} />}
     </>
   );

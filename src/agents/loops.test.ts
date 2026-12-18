@@ -22,3 +22,9 @@ test("reasoning that moves on is not a loop, even if it says a sentence twice, o
 test("only the end of a long text is looked at, so a loop that began long ago is still seen", () => {
   assert.equal(isRepeating("x. ".repeat(50_000) + `${A} ${A} ${A}`), true);
 });
+
+test("a loop is seen while it streams, though the text ends halfway through a sentence", () => {
+  const line = "I will assume the system expects me to use the skill now. I will use the `random-number-skill` skill.\n";
+  const text = "The previous step loaded the skill.\n" + line.repeat(5);
+  for (let cut = 1; cut < line.length; cut++) assert.equal(isRepeating(text + line.slice(0, cut)), true, `cut at ${cut}`);
+});

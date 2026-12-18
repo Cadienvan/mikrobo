@@ -19,12 +19,14 @@ function chainOf(items: TimelineItem[]): Chain {
   return { kind: "chain", id: items[0].id, items, tools, ms, running: tools.some((t) => !t.result), failed: tools.some(toolFailed) };
 }
 
-export function groupChains(items: TimelineItem[]): Row[] {
-  const rows: Row[] = [];
+// A stretch of tool calls and reasoning: kept as one block whether or not it is a chain yet, so it stays in place when it becomes one.
+export type Run = { kind: "run"; id: number; items: TimelineItem[]; chain: Chain | null };
+
+export function groupRuns(items: TimelineItem[]): (TimelineItem | Run)[] {
+  const rows: (TimelineItem | Run)[] = [];
   let run: TimelineItem[] = [];
   const flush = () => {
-    if (run.filter((i) => i.kind === "tool").length >= 2) rows.push(chainOf(run));
-    else rows.push(...run);
+    if (run.length) rows.push({ kind: "run", id: run[0].id, items: run, chain: run.filter((i) => i.kind === "tool").length >= 2 ? chainOf(run) : null });
     run = [];
   };
   for (const item of items) {
@@ -36,6 +38,10 @@ export function groupChains(items: TimelineItem[]): Row[] {
   }
   flush();
   return rows;
+}
+
+export function groupChains(items: TimelineItem[]): Row[] {
+  return groupRuns(items).flatMap((row): Row[] => (row.kind !== "run" ? [row] : row.chain ? [row.chain] : row.items));
 }
 
 export function formatDuration(ms: number): string {

@@ -10,6 +10,8 @@ export function isRepeating(text: string): boolean {
     .split(/(?<=[.!?:])\s+|\n+/)
     .map((u) => u.trim())
     .filter(Boolean);
+  // While it streams the text mostly ends halfway through a sentence: that piece is left out, or the end never matches.
+  if (!/[.!?:]\s*$|\n\s*$/.test(text)) units.pop();
   for (let size = 1; size <= MAX_BLOCK_SENTENCES; size++) {
     if (units.length < size * REPEATS) continue;
     const block = units.slice(-size).join("\n");

@@ -44,6 +44,7 @@ test("skill_load: body, folder and supporting files; error for an unknown one", 
   const out = await tools.skill_load.exec({ name: "demo" }, { agentId: "main", signal });
   assert.ok(out.startsWith("[skill: demo · project]\nFolder: " + path.join(ws, ".mikrobo/skills/demo")));
   assert.ok(out.includes("Supporting files (read them with read_file if needed): extra.md"));
-  assert.ok(out.endsWith("\n\nbody"));
+  assert.ok(out.includes("\n\nbody\n\n[end of skill]"));
+  assert.match(out, /A skill is not a tool: there is nothing to call to run it/, "the model is told to carry it out, not to look for a way to run it");
   await assert.rejects(tools.skill_load.exec({ name: "nope" }, { agentId: "main", signal }), /Unknown skill: "nope"\. Available: demo/);
 });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatDuration, groupChains } from "./chains.js";
+import { formatDuration, groupChains, groupRuns } from "./chains.js";
 import type { TimelineItem } from "./session-state.js";
 
 let n = 0;
@@ -39,6 +39,14 @@ test("a chain is running while a call has no result, and failed when a call fail
 test("a chain ends at anything that is not a tool call or reasoning", () => {
   const rows = groupChains([tool("a", 1), tool("b", 1), { kind: "note", id: ++n, text: "n" }, tool("c", 1), tool("d", 1)]);
   assert.deepEqual(rows.map((r) => r.kind), ["chain", "note", "chain"]);
+});
+
+test("a run keeps the key of its first item before and after it becomes a chain", () => {
+  const first = reasoning(1);
+  const one = groupRuns([message("hi"), first, tool("a", 5)]);
+  const two = groupRuns([message("hi"), first, tool("a", 5), reasoning(1), tool("b", null)]);
+  assert.deepEqual([one[1].kind, one[1].id, (one[1] as { chain: unknown }).chain], ["run", first.id, null]);
+  assert.deepEqual([two[1].kind, two[1].id, (two[1] as { chain: { tools: unknown[] } }).chain.tools.length], ["run", first.id, 2]);
 });
 
 test("durations: tenths under ten seconds, whole seconds, then minutes", () => {

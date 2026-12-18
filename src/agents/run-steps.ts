@@ -83,6 +83,7 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
     const generation = new AbortController(); // cuts this one reply, not the turn
     let looped = false;
     let checkedAt = 0;
+    let contentCheckedAt = 0;
     emitThinking(agentId, true);
     try {
       const stream = target.provider.chat({
@@ -107,6 +108,12 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
           reply.content += chunk.text;
           conversation.partials.set(agentId, reply.content);
           publish({ type: "delta", conversation, agent: agentId, text: chunk.text });
+          // some models reason in the reply itself, and loop there just the same
+          if (reply.content.length - contentCheckedAt >= 400 && ((contentCheckedAt = reply.content.length), isRepeating(reply.content))) {
+            looped = true;
+            generation.abort();
+            break;
+          }
         } else {
           inputTokens = chunk.input;
           outputTokens = chunk.output;
