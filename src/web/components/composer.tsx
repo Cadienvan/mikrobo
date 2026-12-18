@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUpIcon, SquareIcon } from "lucide-react";
 import { routeInput } from "@client/requests.js";
-import type { InputReply, OpenQuestion } from "@client/protocol.js";
+import { applySuggestion, matches, slashToken } from "@client/suggest.js";
+import type { InputReply, OpenQuestion, Suggestion } from "@client/protocol.js";
 import { api, getTab } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { IconAction } from "./icon-action";
@@ -30,6 +31,33 @@ export function Composer({ tab, questions, busy, waiting, onGoToAsk, onSent, onN
   };
   const [stopping, setStopping] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
+  // The "/" menu: commands and skills, read when a slash is typed, so a skill made a moment ago is there.
+  const [caret, setCaret] = useState(0);
+  const [all, setAll] = useState<Suggestion[]>([]);
+  const [active, setActive] = useState(0);
+  const [closedAt, setClosedAt] = useState<number | null>(null);
+  const nextCaret = useRef<number | null>(null);
+  const token = slashToken(text, caret);
+  const options = token && token.start !== closedAt ? matches(all, token) : [];
+  const open = options.length > 0;
+  const wantsList = Boolean(token);
+  useEffect(() => {
+    if (wantsList) api<Suggestion[]>("/api/suggestions").then((list) => Array.isArray(list) && setAll(list), () => {});
+  }, [wantsList, tab]);
+  useEffect(() => setActive(0), [token?.query, token?.start]);
+  useLayoutEffect(() => {
+    if (nextCaret.current === null || !field.current) return;
+    field.current.setSelectionRange(nextCaret.current, nextCaret.current);
+    nextCaret.current = null;
+  }, [text]);
+  const choose = (name: string) => {
+    if (!token) return;
+    const next = applySuggestion(text, token, caret, name);
+    nextCaret.current = next.caret;
+    setText(next.text);
+    setCaret(next.caret);
+    field.current?.focus();
+  };
   const mainAsks = questions.some((q) => q.agent === "main");
 
   useLayoutEffect(() => {
@@ -67,6 +95,28 @@ export function Composer({ tab, questions, busy, waiting, onGoToAsk, onSent, onN
   };
 
   return (
+    <div className="relative">
+    {open && (
+      <ul role="listbox" aria-label="Commands and skills" className="absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 overflow-auto rounded-xl border bg-card p-1 shadow-md">
+        {options.map((s, i) => (
+          <li
+            key={s.name}
+            role="option"
+            aria-selected={i === active}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              choose(s.name);
+            }}
+            onMouseEnter={() => setActive(i)}
+            className={cn("flex cursor-pointer items-baseline gap-2 rounded-lg px-2.5 py-1.5 text-sm", i === active && "bg-accent")}
+          >
+            <span className="font-mono font-medium">/{s.name}</span>
+            {s.kind === "skill" && <span className="rounded-full border px-1.5 text-[11px] text-muted-foreground">skill</span>}
+            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{s.description}</span>
+          </li>
+        ))}
+      </ul>
+    )}
     <form
       onSubmit={(e) => {
         e.preventDefault();
@@ -88,8 +138,31 @@ export function Composer({ tab, questions, busy, waiting, onGoToAsk, onSent, onN
           value={text}
           aria-label="Message"
           placeholder={mainAsks ? "Answer main's question" : PLACEHOLDER}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            setCaret(e.target.selectionStart);
+            setClosedAt(null);
+          }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={(e) => {
+            if (open && !e.nativeEvent.isComposing) {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                setActive((i) => (i + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length);
+                return;
+              }
+              // Enter on a name that is already complete sends it: the menu would only add a space.
+              if (e.key === "Tab" || (e.key === "Enter" && options[active].name !== token!.query)) {
+                e.preventDefault();
+                choose(options[active].name);
+                return;
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setClosedAt(token!.start);
+                return;
+              }
+            }
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               send();
@@ -123,5 +196,6 @@ export function Composer({ tab, questions, busy, waiting, onGoToAsk, onSent, onN
         </div>
       </div>
     </form>
+    </div>
   );
 }

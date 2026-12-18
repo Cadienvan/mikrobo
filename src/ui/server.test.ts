@@ -85,3 +85,14 @@ test("a provider that is wrong or in use is refused with the reason", async () =
   assert.match(used.body.error, /medium tier uses a model from ollama/);
   assert.equal((await call("/api/providers", { id: "box", remove: true })).status, 200);
 });
+
+test("the suggestions for the \"/\" menu list the commands and the skills, and need the token", async () => {
+  assert.equal((await call("/api/suggestions", undefined, {})).status, 403);
+  const dir = path.join(home, ".mikrobo", "skills", "from-the-page");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "SKILL.md"), '---\nname: from-the-page\ndescription: "a test skill"\n---\n\nDo it.\n');
+  const { status, body } = await call("/api/suggestions");
+  assert.equal(status, 200);
+  assert.ok(body.some((s: { name: string; kind: string }) => s.name === "setup" && s.kind === "command"));
+  assert.deepEqual(body.find((s: { name: string }) => s.name === "from-the-page"), { name: "from-the-page", description: "a test skill", kind: "skill" });
+});

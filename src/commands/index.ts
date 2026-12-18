@@ -11,6 +11,7 @@ import { schedule } from "./schedule.js";
 import { session } from "./session.js";
 import { provider, setup } from "./setup.js";
 import { skills } from "./skills.js";
+import { listSkills } from "../skills/skills.js";
 
 const commands: Record<string, Command> = {};
 const register = (command: Command) => {
@@ -70,4 +71,25 @@ export async function runCommand(input: string, ctx: CommandContext): Promise<st
   } catch (err: any) {
     return `Error in /${head}: ${err.message}`;
   }
+}
+
+// A skill is invoked like a command: "/name task". It reaches the model as a request to load it, not as a command.
+export function skillRequest(input: string, userRoot: string, workspace: string): string | null {
+  if (!input.startsWith("/")) return null;
+  const { head, args } = parseInput(input);
+  if (commands[head]) return null; // a command wins over a skill with the same name
+  const skill = listSkills(userRoot, workspace).skills.find((s) => s.name === head);
+  if (!skill) return null;
+  return `Use the skill "${skill.name}": load it with skill_load and follow it${args ? ` for this task:\n${args}` : "."}`;
+}
+
+export type Suggestion = { name: string; description: string; kind: "command" | "skill" };
+
+// What the page offers when the user types "/": the commands, then the skills that no command hides.
+export function suggestions(userRoot: string, workspace: string): Suggestion[] {
+  const found = Object.values(commands).map((c): Suggestion => ({ name: c.name, description: c.description, kind: "command" }));
+  const extra = listSkills(userRoot, workspace)
+    .skills.filter((s) => !commands[s.name])
+    .map((s): Suggestion => ({ name: s.name, description: s.description.replace(/\s+/g, " "), kind: "skill" }));
+  return [...found, ...extra];
 }

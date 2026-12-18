@@ -103,7 +103,7 @@ Moving from an earlier version: `mv mikrobo.config.json ~/.mikrobo/config.json` 
 - **Schedules**: `/schedule` runs a prompt on a cron, an interval (`5m`, `3h`, `2mo`) or at a date, in a new tab, as long as MIKROBO is running in that folder.
 - **Analytics**: `/analytics` shows tokens (input, output) and tool calls per folder and session, with `--from` / `--to` day filters; `/analytics on|off` turns collection on (default) or off. Stored in `data/analytics.db` (SQLite): only names and counts, never prompts or results. Cached tokens are not shown separately: for providers that report them, they are counted in the input. The page has an Analytics button with the same data.
 - **Rules**: `MIKROBO.md` files (falling back to `AGENTS.md`, then `CLAUDE.md`) at three levels: install folder, project, subfolder. Subfolder rules are shown the first time the agent touches that folder. The more specific rule wins.
-- **Skills**: folders with a `SKILL.md`, in `skills/` of the install folder or `.mikrobo/skills/` of the project. Listed in the system prompt, loaded on demand.
+- **Skills**: folders with a `SKILL.md`, in `skills/` of the install folder or `.mikrobo/skills/` of the project. Listed in the system prompt, loaded on demand. Typing `/` in the message box suggests the commands and the skills; `/skill-name task` asks the model to load that skill and do the task.
 - **MCP**: stdio servers from the config, started lazily, off until `/mcp enable <server>`, every call approved.
 
 ## Security model

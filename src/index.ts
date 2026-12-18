@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import type { Message } from "./providers/types.js";
 import { runSteps } from "./agents/run-steps.js";
-import { runCommand } from "./commands/index.js";
+import { runCommand, skillRequest } from "./commands/index.js";
 import { listCatalog, modelIssue } from "./agents/catalog.js";
 import { emit } from "./agents/activity.js";
 import { effective } from "./agents/model.js";
@@ -18,7 +18,7 @@ import type { Outcome } from "./schedules/store.js";
 import { mcpTools } from "./mcp/default.js";
 import tools from './tools/index.js';
 import { startUi } from "./ui/server.js";
-import { ensureUserDir } from "./user-dir.js";
+import { USER_DIR, ensureUserDir } from "./user-dir.js";
 
 const WORKSPACE = process.cwd();
 
@@ -85,7 +85,8 @@ async function runLoop(conversation: Conversation): Promise<void> {
         emit(MAIN_AGENT_ID, "user", input, undefined, "web");
         if (input.startsWith("/")) conversation.backlog.unshift(...received);
         conversation.inCommand = true;
-        const commandOutput = await runCommand(input, { conversation });
+        const asSkill = skillRequest(input, USER_DIR, WORKSPACE);
+        const commandOutput = asSkill ? null : await runCommand(input, { conversation });
         conversation.inCommand = false;
         if (commandOutput !== null) {
           emit(MAIN_AGENT_ID, "command", commandOutput);
@@ -94,7 +95,7 @@ async function runLoop(conversation: Conversation): Promise<void> {
         noteInput(conversation);
         conversation.messages.push(...conversation.notes.splice(0));
         if (!conversation.title) conversation.setTitleFrom(input);
-        conversation.messages.push({ role: "user", content: input });
+        conversation.messages.push({ role: "user", content: asSkill ?? input });
       }
       conversation.messages.push(...received);
 

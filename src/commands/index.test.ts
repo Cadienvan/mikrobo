@@ -5,7 +5,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { createStore, setAnalytics } from "../analytics/store.js";
 import { Conversation } from "../conversation.js";
-import { runCommand, runEphemeral } from "./index.js";
+import { createSkill } from "../skills/skills.js";
+import { runCommand, runEphemeral, skillRequest, suggestions } from "./index.js";
 
 // /analytics reads and writes a database: never the real data/ folder.
 setAnalytics(createStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-index-")), "analytics.db")));
@@ -70,4 +71,29 @@ test("help documents m versus mo, the one-off forms and the options", async () =
   assert.match(help, /`15:00`, `2026-12-24 15:00`/);
   assert.match(help, /--auto-destroy/);
   assert.match(help, /--reuse-tab/);
+});
+
+test("a skill is invoked like a command and reaches the model as a request to load it, with the rest as the task", () => {
+  const user = fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-sk-"));
+  createSkill(path.join(user, "skills"), { name: "random-number-skill", description: "gives a number", instructions: "Say 4." });
+  const none = fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-ws-"));
+  assert.equal(skillRequest("/random-number-skill", user, none), 'Use the skill "random-number-skill": load it with skill_load and follow it.');
+  assert.equal(skillRequest("/ random-number-skill  between 1 and\n10 ", user, none), 'Use the skill "random-number-skill": load it with skill_load and follow it for this task:\nbetween 1 and\n10');
+  assert.equal(skillRequest("/unknown", user, none), null);
+  assert.equal(skillRequest("random-number-skill", user, none), null, "not a command: a plain message");
+  assert.equal(skillRequest("/model", user, none), null, "a command is never a skill");
+});
+
+test("a skill named like a command does not hide the command, and the suggestions list commands first and then skills", () => {
+  const user = fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-sk-"));
+  const root = path.join(user, "skills");
+  createSkill(root, { name: "model", description: "clashes", instructions: "x" });
+  createSkill(root, { name: "notes", description: "writes   notes\nfast", instructions: "x" });
+  const none = fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-ws-"));
+  assert.equal(skillRequest("/model", user, none), null);
+  const list = suggestions(user, none);
+  assert.deepEqual(list.filter((s) => s.kind === "skill"), [{ name: "notes", description: "writes notes fast", kind: "skill" }]);
+  assert.equal(list.filter((s) => s.name === "model").length, 1);
+  assert.ok(list.findIndex((s) => s.name === "help") < list.findIndex((s) => s.name === "notes"));
+  assert.ok(list.every((s) => s.description));
 });

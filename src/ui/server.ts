@@ -14,7 +14,7 @@ import { Conversation, conversations, current, findConversation, runIn } from ".
 import { answerQuestion, openQuestions } from "../questions.js";
 import { subscribe } from "../hub.js";
 import { closeConversation, openConversation, resumableConfig, sessionOpenIn, stopTurn } from "../lifecycle.js";
-import { runEphemeral } from "../commands/index.js";
+import { runEphemeral, suggestions } from "../commands/index.js";
 import { applyEffort } from "../commands/model.js";
 import { TIERS, Tier, loadConfig, setTierConfig, tierPreset } from "../config.js";
 import { describeSetup, needsSetup, removeProvider, saveProvider } from "../setup.js";
@@ -23,6 +23,7 @@ import { toRange } from "../analytics/range.js";
 import { analytics } from "../analytics/store.js";
 import { schedules } from "../schedules/store.js";
 import { WORKSPACE } from "../tools/files/paths.js";
+import { USER_DIR } from "../user-dir.js";
 import { pushWebInput } from "./inbox.js";
 import { serveStatic } from "./static.js";
 import { tabView } from "./tab-view.js";
@@ -280,6 +281,9 @@ export async function startUi(): Promise<{ url: string; close: () => Promise<voi
             current: conversation.sessionId,
             sessions: listSessions().map((s) => ({ ...s, openIn: sessionOpenIn(s.id)?.tabId ?? null })),
           });
+        }
+        if (req.method === "GET" && url.pathname === "/api/suggestions") {
+          return json(200, suggestions(USER_DIR, WORKSPACE));
         }
         if (req.method === "GET" && url.pathname === "/api/config") {
           return json(200, await readConfig());
