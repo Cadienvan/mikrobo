@@ -106,7 +106,7 @@ async function runLoop(conversation: Conversation): Promise<void> {
       conversation.turnError = null;
       recordConfig(conversation);
       try {
-        const { hitLimit, finalText } = await runSteps({
+        const { hitLimit, finalText, stalled } = await runSteps({
           context: { agentId: MAIN_AGENT_ID },
           messages: conversation.messages,
           systemPrompt: SYSTEM_PROMPT,
@@ -117,9 +117,11 @@ async function runLoop(conversation: Conversation): Promise<void> {
             conversation.messages.push(...(await readAgentMessages(conversation)));
           },
         });
-        ended = [turn.signal.aborted ? "stopped" : hitLimit ? "limit" : "ok", finalText];
+        ended = [turn.signal.aborted ? "stopped" : hitLimit || stalled === "repeat" ? "limit" : "ok", finalText];
         if (turn.signal.aborted) emit(MAIN_AGENT_ID, "command", "Turn stopped.");
         if (hitLimit) emit(MAIN_AGENT_ID, "command", "Reached the maximum number of consecutive steps.");
+        if (stalled === "waiting") emit(MAIN_AGENT_ID, "command", "Waiting for the sub-agents: the turn ended and starts again when one answers.");
+        if (stalled === "repeat") emit(MAIN_AGENT_ID, "command", "The model kept repeating the same step: the turn was stopped. Write again to continue.");
       } catch (err: any) {
         ended = ["error", err.message];
         conversation.turnError = err.message;

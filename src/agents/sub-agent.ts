@@ -37,7 +37,7 @@ export async function runSubAgent(info: SubAgentInfo): Promise<void> {
 
   try {
     while (!signal.aborted) {
-      const { finalText, hitLimit } = await runSteps({
+      const { finalText, hitLimit, stalled } = await runSteps({
         context: { agentId: info.id },
         messages,
         systemPrompt: SYSTEM_PROMPT,
@@ -50,8 +50,8 @@ export async function runSubAgent(info: SubAgentInfo): Promise<void> {
         },
       });
       if (signal.aborted) return;
-      if (hitLimit) {
-        const reason = "Step limit reached without delivering a result";
+      if (hitLimit || stalled) {
+        const reason = stalled ? "Repeated the same step without delivering a result" : "Step limit reached without delivering a result";
         return await close(info, "error", "error", reason, reason);
       }
 

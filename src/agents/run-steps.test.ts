@@ -179,3 +179,44 @@ test("a long reasoning is clipped at 20,000 characters", async () => {
   const [reasoning] = events.filter((e) => e.kind === "reasoning");
   assert.equal(reasoning.text, "x".repeat(20_000) + "…");
 });
+
+const reply = (content: string, calls: [string, object][]) =>
+  JSON.stringify({ model: "m", message: { role: "assistant", content, tool_calls: calls.map(([name, args]) => ({ function: { name, arguments: args } })) }, done: true }) + "\n";
+const asAgent = (agentId: string, messages: Message[], tools: Record<string, AgentTool>) =>
+  runIn(tab(`s-${agentId}`), () => runSteps({ context: { agentId }, messages, tools, signal: new AbortController().signal, providers, model: "ollama/m" }));
+
+test("the main agent that keeps polling with sleep ends its turn at once: nothing is slept, every call gets a result", async () => {
+  sent.length = 0;
+  customBody = reply("I will wait for the next turn.", [["sleep", { seconds: 30 }]]);
+  let slept = 0;
+  try {
+    const messages: Message[] = [{ role: "user", content: "go" }];
+    const result = await asAgent("main", messages, { sleep: tool("sleep", async () => (slept++, "waited")) });
+    assert.equal(result.stalled, "waiting");
+    assert.equal(result.hitLimit, false);
+    assert.equal(sent.length, 3, "three steps, not twenty-five");
+    assert.equal(slept, 2, "the third sleep is not run");
+    const calls = messages.filter((m) => m.role === "assistant" && m.toolCalls?.length).length;
+    assert.equal(messages.filter((m) => m.role === "tool").length, calls, "no call is left without a result");
+    assert.match(messages.at(-1)!.content, /starts again by itself/);
+  } finally {
+    customBody = null;
+  }
+});
+
+test("any agent that repeats the same step is stopped, but a sub-agent may poll", async () => {
+  sent.length = 0;
+  customBody = reply("", [["probe", { a: 1 }]]);
+  try {
+    const sub = await asAgent("agent-1", [{ role: "user", content: "go" }], { probe: tool("probe", async () => "same") });
+    assert.equal(sub.stalled, "repeat");
+    assert.equal(sent.length, 3);
+
+    sent.length = 0;
+    customBody = reply("waiting", [["sleep", { seconds: 0 }]]);
+    const polling = await asAgent("agent-2", [{ role: "user", content: "go" }], { sleep: tool("sleep", async () => "ok") });
+    assert.equal(polling.stalled, "repeat", "identical polling by a sub-agent is a repeat, after three steps");
+  } finally {
+    customBody = null;
+  }
+});
