@@ -11,7 +11,11 @@ const SUPPORT_DEPTH = 3;
 export const TRUNCATED_MARK = "[… truncated]";
 
 export type SkillSource = "user" | "project";
-export type Skill = { name: string; description: string; source: SkillSource; dir: string; file: string };
+// argumentHint: what to write after "/name" (frontmatter "argument-hint", as in Claude Code), shown in the page while typing.
+export type Skill = { name: string; description: string; source: SkillSource; dir: string; file: string; argumentHint?: string };
+export const MAX_HINT_CHARS = 100;
+const HINT_KEY = "argument-hint";
+const flat = (text: string): string => text.replace(/\s+/g, " ").trim();
 export type SkillScan = { skills: Skill[]; problems: string[] };
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -83,7 +87,8 @@ function scanRoot(dir: string, source: SkillSource, problems: string[]): Map<str
     } else if (found.has(name)) {
       problems.push(`${where}: duplicate name "${name}", ignored`);
     } else {
-      found.set(name, { name, description: meta.description.trim(), source, dir: folder, file });
+      const hint = flat(meta[HINT_KEY] ?? "").slice(0, MAX_HINT_CHARS);
+      found.set(name, { name, description: meta.description.trim(), source, dir: folder, file, ...(hint ? { argumentHint: hint } : {}) });
     }
   }
   return found;
@@ -143,19 +148,21 @@ function supportFiles(root: string): string[] {
 export const MAX_NAME_CHARS = 64;
 
 // Writes <root>/<name>/SKILL.md in the format the loader reads. It never replaces a skill: that is a decision for the user.
-export function createSkill(root: string, input: { name: string; description: string; instructions: string }): string {
+export function createSkill(root: string, input: { name: string; description: string; instructions: string; argumentHint?: string }): string {
   const name = input.name.trim();
   const description = input.description.replace(/\s+/g, " ").trim();
   const instructions = input.instructions.trim();
   if (!NAME.test(name) || name.length > MAX_NAME_CHARS) throw new Error(`Invalid skill name "${name}": lowercase letters, digits and hyphens, up to ${MAX_NAME_CHARS} characters`);
   checkDescription(description);
   checkInstructions(instructions);
+  const hint = flat(input.argumentHint ?? "");
+  checkHint(hint);
 
   const folder = path.join(root, name);
   if (fs.existsSync(folder)) throw new Error(`The skill "${name}" already exists in ${root}: pick another name`);
   fs.mkdirSync(folder, { recursive: true });
   const file = path.join(folder, "SKILL.md");
-  fs.writeFileSync(file, skillFile(name, description, instructions));
+  fs.writeFileSync(file, skillFile(name, description, instructions, hint ? { [HINT_KEY]: hint } : {}));
   return file;
 }
 
@@ -173,12 +180,16 @@ export function findSkill(userRoot: string, workspace: string, name: string): Sk
   );
 }
 
-export type SkillChange = { description?: string; instructions?: string; oldText?: string; newText?: string };
+// An empty argumentHint removes it.
+export type SkillChange = { description?: string; instructions?: string; oldText?: string; newText?: string; argumentHint?: string };
 export type PlannedUpdate = { content: string; description: string; body: string };
 
 const checkDescription = (description: string): void => {
   if (!description) throw new Error("The skill needs a description: one line that says when to use it");
   if (description.length > MAX_DESCRIPTION_CHARS) throw new Error(`The description is ${description.length} characters: up to ${MAX_DESCRIPTION_CHARS}, it is what the list in the prompt shows`);
+};
+const checkHint = (hint: string): void => {
+  if (hint.length > MAX_HINT_CHARS) throw new Error(`The argument hint is ${hint.length} characters: up to ${MAX_HINT_CHARS}, e.g. "<file> [--dry-run]"`);
 };
 const checkInstructions = (instructions: string): void => {
   if (!instructions) throw new Error("The skill needs instructions");
@@ -207,8 +218,14 @@ export function planSkillUpdate(skill: Skill, change: SkillChange): PlannedUpdat
     if (count === 0) throw new Error("old_text is not in the skill's instructions: load the skill with skill_load and copy the text exactly");
     if (count > 1) throw new Error(`old_text appears ${count} times: include more of the surrounding text so it appears once`);
     body = body.replace(change.oldText, () => change.newText ?? "").trim();
-  } else if (change.description === undefined) {
-    throw new Error("Nothing to change: give description, instructions, or old_text and new_text");
+  } else if (change.description === undefined && change.argumentHint === undefined) {
+    throw new Error("Nothing to change: give description, instructions, argument_hint, or old_text and new_text");
+  }
+  if (change.argumentHint !== undefined) {
+    const hint = flat(change.argumentHint);
+    checkHint(hint);
+    if (hint) extra[HINT_KEY] = hint;
+    else delete extra[HINT_KEY];
   }
   checkDescription(description);
   checkInstructions(body);

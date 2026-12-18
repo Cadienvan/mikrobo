@@ -28,6 +28,13 @@ export function applySuggestion(text: string, token: SlashToken, caret: number, 
   return { text: text.slice(0, token.start) + inserted + rest, caret: token.start + inserted.length };
 }
 
+// While the message is just "/name" or "/name ", what to show after it: the command's or skill's arguments.
+export function argumentHint(text: string, all: Suggestion[]): string | null {
+  const match = text.match(/^\/(\S+)( ?)$/);
+  const hint = match && all.find((s) => s.name === match[1])?.hint;
+  return hint ? `${match![2] ? "" : " "}${hint}` : null;
+}
+
 export type MentionToken = { start: number; query: string };
 
 // The "@path" the caret is at the end of, where it starts after a space or at the beginning.

@@ -260,3 +260,35 @@ test("findSkill picks the project skill on a clash, and deleteSkill removes the 
   assert.equal(findSkill(user, ws, "same").source, "user", "the user skill shows through once the project one is gone");
   assert.throws(() => findSkill(user, ws, "nope"), /Unknown skill/);
 });
+
+const createAndRead = () => {
+  const user = tempDir();
+  createSkill(userSkillsDir(user), { name: "plain", description: "d", instructions: "i" });
+  return listSkills(user, tempDir()).skills[0];
+};
+
+test("argument-hint: read from the frontmatter, written by createSkill, changed or removed by planSkillUpdate", () => {
+  const user = tempDir();
+  const file = createSkill(userSkillsDir(user), { name: "fix", description: "fixes", instructions: "do it", argumentHint: "  <issue>\n [--draft] " });
+  assert.match(fs.readFileSync(file, "utf-8"), /^argument-hint: "<issue> \[--draft\]"$/m);
+  const ws = tempDir();
+  const read = () => listSkills(user, ws).skills;
+  const [skill] = read();
+  assert.equal(skill.argumentHint, "<issue> [--draft]");
+
+  writeSkillUpdate(skill, planSkillUpdate(skill, { argumentHint: "<n>" }));
+  assert.equal(read()[0].argumentHint, "<n>");
+  assert.equal(read()[0].description, "fixes", "the rest stays");
+  writeSkillUpdate(skill, planSkillUpdate(read()[0], { argumentHint: "" }));
+  assert.equal("argumentHint" in read()[0], false);
+  assert.ok(!fs.readFileSync(skill.file, "utf-8").includes("argument-hint"));
+
+  assert.throws(() => createSkill(tempDir(), { name: "long", description: "d", instructions: "i", argumentHint: "x".repeat(101) }), /argument hint is 101 characters/);
+  assert.throws(() => planSkillUpdate(read()[0], { argumentHint: "y".repeat(101) }), /argument hint is 101 characters/);
+  assert.equal("argumentHint" in createAndRead(), false, "no hint, no key");
+  const long = tempDir();
+  createSkill(userSkillsDir(long), { name: "cut", description: "d", instructions: "i" });
+  fs.writeFileSync(path.join(userSkillsDir(long), "cut", "SKILL.md"), `---\ndescription: d\nargument-hint: ${"z".repeat(150)}\n---\ni`);
+  assert.equal(listSkills(long, ws).skills[0].argumentHint, "z".repeat(100), "a hand-written long hint is cut");
+});
+

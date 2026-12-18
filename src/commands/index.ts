@@ -85,13 +85,19 @@ export function skillRequest(input: string, userRoot: string, workspace: string)
   return `Use the skill "${skill.name}": load it with skill_load and follow it${args ? ` for this task:\n${args}` : "."}`;
 }
 
-export type Suggestion = { name: string; description: string; kind: "command" | "skill" };
+export type Suggestion = { name: string; description: string; kind: "command" | "skill"; hint?: string };
+
+// A command's arguments come from its usage, "/name <arguments>": written once, for /help and for the hint.
+const hintOf = (c: Command): { hint?: string } => {
+  const hint = c.usage?.startsWith(`/${c.name} `) ? c.usage.slice(c.name.length + 2).trim() : "";
+  return hint ? { hint } : {};
+};
 
 // What the page offers when the user types "/": the commands, then the skills that no command hides.
 export function suggestions(userRoot: string, workspace: string): Suggestion[] {
-  const found = Object.values(commands).map((c): Suggestion => ({ name: c.name, description: c.description, kind: "command" }));
+  const found = Object.values(commands).map((c): Suggestion => ({ name: c.name, description: c.description, kind: "command", ...hintOf(c) }));
   const extra = listSkills(userRoot, workspace)
     .skills.filter((s) => !commands[s.name])
-    .map((s): Suggestion => ({ name: s.name, description: s.description.replace(/\s+/g, " "), kind: "skill" }));
+    .map((s): Suggestion => ({ name: s.name, description: s.description.replace(/\s+/g, " "), kind: "skill", ...(s.argumentHint ? { hint: s.argumentHint } : {}) }));
   return [...found, ...extra];
 }

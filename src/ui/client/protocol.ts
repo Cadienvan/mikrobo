@@ -147,6 +147,7 @@ export type ProviderInfo = {
   usable: number;
   error?: string;
 };
-export type Suggestion = { name: string; description: string; kind: "command" | "skill" };
+// hint: what goes after the name, e.g. "[on|off]", shown as ghost text while the arguments are still empty.
+export type Suggestion = { name: string; description: string; kind: "command" | "skill"; hint?: string };
 
 export type SetupReply = { needed: boolean; types: string[]; providers: ProviderInfo[]; models: ModelInfo[]; suggested?: string; error?: string };

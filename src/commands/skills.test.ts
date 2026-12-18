@@ -23,8 +23,10 @@ test("/skills: with no skills explains where to create them", async () => {
 test("/skills: lists the valid ones and reports problems", async () => {
   put(".mikrobo/skills/demo/SKILL.md", "---\ndescription: does a demo\n---\nbody");
   put(".mikrobo/skills/broken/SKILL.md", "---\nname: broken\n---\nbody");
+  put(".mikrobo/skills/hinted/SKILL.md", "---\ndescription: takes a file\nargument-hint: <file> [--dry-run]\n---\nbody");
   const out = (await runCommand("/skills", ctx))!;
-  assert.match(out, /`demo` · project · does a demo/);
+  assert.match(out, /`\/demo` · project · does a demo/);
+  assert.match(out, /`\/hinted <file> \[--dry-run\]` · project · takes a file/);
   assert.match(out, /Problems:\n- project\/broken: missing description/);
 });
 

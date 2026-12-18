@@ -18,15 +18,17 @@ export default defineTool({
       new_text: { type: "string", description: "What replaces old_text (empty to remove it)" },
       instructions: { type: "string", description: "The whole new instructions, in Markdown: only to rewrite them all, instead of old_text and new_text" },
       description: { type: "string", description: "New one-line description, up to 200 characters: only if it changes" },
+      argument_hint: { type: "string", description: "New hint of what the user writes after /name, e.g. \"<file> [--dry-run]\"; empty to remove it. Only if it changes" },
     },
     required: ["name"],
   },
-  exec: async ({ name, old_text, new_text, instructions, description }, { agentId, signal }) => {
+  exec: async ({ name, old_text, new_text, instructions, description, argument_hint }, { agentId, signal }) => {
     const skill = findSkill(USER_DIR, WORKSPACE, name);
     if (await projectSkillOutside(skill)) return `The project's .mikrobo folder leads outside the workspace: the skill was not changed`;
     const text = (value: unknown) => (typeof value === "string" ? value : undefined);
     const plan = planSkillUpdate(skill, {
       description: text(description),
+      argumentHint: text(argument_hint),
       instructions: text(instructions),
       oldText: text(old_text),
       newText: text(new_text) ?? (text(old_text) !== undefined ? "" : undefined),

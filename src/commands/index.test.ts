@@ -89,10 +89,20 @@ test("a skill named like a command does not hide the command, and the suggestion
   const root = path.join(user, "skills");
   createSkill(root, { name: "model", description: "clashes", instructions: "x" });
   createSkill(root, { name: "notes", description: "writes   notes\nfast", instructions: "x" });
+  createSkill(root, { name: "fix", description: "fixes", instructions: "x", argumentHint: "<issue>" });
   const none = fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-ws-"));
   assert.equal(skillRequest("/model", user, none), null);
   const list = suggestions(user, none);
-  assert.deepEqual(list.filter((s) => s.kind === "skill"), [{ name: "notes", description: "writes notes fast", kind: "skill" }]);
+  assert.deepEqual(list.filter((s) => s.kind === "skill"), [
+    { name: "fix", description: "fixes", kind: "skill", hint: "<issue>" },
+    { name: "notes", description: "writes notes fast", kind: "skill" },
+  ]);
+  // Commands take the hint from their usage; without arguments there is none.
+  const hint = (name: string) => list.find((s) => s.name === name)?.hint;
+  assert.equal(hint("network"), "[on|off]");
+  assert.equal(hint("mcp"), "[add|remove|enable|disable|tools|reload]");
+  assert.equal(hint("skills"), undefined);
+  assert.equal(hint("help"), undefined);
   assert.equal(list.filter((s) => s.name === "model").length, 1);
   assert.ok(list.findIndex((s) => s.name === "help") < list.findIndex((s) => s.name === "notes"));
   assert.ok(list.every((s) => s.description));

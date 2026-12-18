@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyMention, applySuggestion, matchFiles, matches, mentionToken, slashToken } from "./suggest.js";
+import { applyMention, applySuggestion, argumentHint, matchFiles, matches, mentionToken, slashToken } from "./suggest.js";
 import type { Suggestion } from "./protocol.js";
 
 const all: Suggestion[] = [
@@ -57,4 +57,18 @@ test("matchFiles puts names starting with the query before paths containing it",
 test("applyMention replaces the token with the path and a space, keeping the rest", () => {
   const text = "fix @ap please";
   assert.deepEqual(applyMention(text, mentionToken(text, 7)!, 7, "src/app.ts"), { text: "fix @src/app.ts please", caret: 16 });
+});
+
+test("the argument hint shows after an exact name at the start, until the first argument is typed", () => {
+  const list: Suggestion[] = [
+    { name: "network", description: "n", kind: "command", hint: "[on|off]" },
+    { name: "notes", description: "s", kind: "skill", hint: "<topic>" },
+    { name: "context", description: "c", kind: "command" },
+  ];
+  assert.equal(argumentHint("/network", list), " [on|off]");
+  assert.equal(argumentHint("/network ", list), "[on|off]");
+  assert.equal(argumentHint("/notes ", list), "<topic>");
+  for (const text of ["/network on", "/network  ", "/netw", "/context ", "x /network ", "/network\n", ""]) {
+    assert.equal(argumentHint(text, list), null, JSON.stringify(text));
+  }
 });

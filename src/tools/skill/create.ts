@@ -17,11 +17,12 @@ export default defineTool({
       name: { type: "string", description: "Lowercase letters, digits and hyphens, e.g. release-notes" },
       description: { type: "string", description: "One line, up to 200 characters, saying when to use the skill: it is all the model sees in the list" },
       instructions: { type: "string", description: "What to do when the skill is loaded, in Markdown: steps, rules, examples" },
+      argument_hint: { type: "string", description: "Optional: what the user writes after /name to invoke it, e.g. \"<file> [--dry-run]\". Shown while typing the command; only when the skill takes input" },
       scope: { type: "string", enum: ["project", "user"], description: "project (default): only in this workspace; user: in every workspace" },
     },
     required: ["name", "description", "instructions"],
   },
-  exec: async ({ name, description, instructions, scope }, { agentId, signal }) => {
+  exec: async ({ name, description, instructions, argument_hint, scope }, { agentId, signal }) => {
     const where = scope === "user" ? "user" : "project";
     const decision = await authorize({ agentId, signal, action: "skill_create", name, scope: where, description });
     if (!decision.allow) return denial(decision);
@@ -30,7 +31,7 @@ export default defineTool({
     if (where === "project" && !isInside(await fs.realpath(WORKSPACE), await resolveReal(resolvePath(root), true))) {
       return "The project's .mikrobo folder leads outside the workspace: the skill was not created";
     }
-    const file = createSkill(root, { name, description, instructions });
+    const file = createSkill(root, { name, description, instructions, ...(typeof argument_hint === "string" ? { argumentHint: argument_hint } : {}) });
     return `Skill "${name.trim()}" created (${where}): ${file}. It is in the list of skills now: load it with skill_load.`;
   },
 });
