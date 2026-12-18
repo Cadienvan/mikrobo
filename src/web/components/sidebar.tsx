@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CalendarClockIcon, ChartColumnIcon, HistoryIcon, SlidersHorizontalIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { CalendarClockIcon, ChartColumnIcon, HistoryIcon, ServerIcon, SlidersHorizontalIcon, SquarePenIcon, XIcon } from "lucide-react";
 import { tabAttention } from "@client/attention.js";
 import type { TabInfo } from "@client/protocol.js";
 import { api } from "@/lib/api";
@@ -8,7 +8,7 @@ import { AttentionIcon } from "./attention-icon";
 import { IconAction } from "./icon-action";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
-export type DialogName = "history" | "schedules" | "analytics" | "models";
+export type DialogName = "history" | "schedules" | "analytics" | "models" | "setup";
 
 type Props = {
   tabs: TabInfo[];
@@ -91,6 +91,7 @@ export function SidebarContent({ tabs, activeTab, unread, onSwitch, onDialog, ex
         <IconAction label="Analytics" onClick={() => onDialog("analytics")}><ChartColumnIcon className="size-[18px]" /></IconAction>
         <span className="flex-1" />
         {extraActions}
+        <IconAction label="Providers and setup" onClick={() => onDialog("setup")}><ServerIcon className="size-[18px]" /></IconAction>
         <IconAction label="Models and effort" onClick={() => onDialog("models")}><SlidersHorizontalIcon className="size-[18px]" /></IconAction>
       </div>
     </nav>

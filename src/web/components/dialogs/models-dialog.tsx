@@ -40,7 +40,7 @@ export function ModelsDialog({ open, onOpenChange }: Props) {
               {rows.map(([target, label, v]) => (
                 <tr key={target}>
                   <td className="py-1 pr-3 font-semibold whitespace-nowrap">{label}</td>
-                  <td className="py-1 pr-3"><ModelSelect cfg={cfg} value={v?.model ?? null} emptyLabel="(tab model)" label={`${label}: model`} onChange={(model) => save(target, label, { model })} /></td>
+                  <td className="py-1 pr-3"><ModelSelect cfg={cfg} value={v?.model ?? null} emptyLabel={target === "main" ? "(no model set up)" : target === "medium" ? "(not set)" : "(uses medium)"} label={`${label}: model`} onChange={(model) => save(target, label, { model })} /></td>
                   <td className="py-1"><EffortSelect value={v?.effort ?? null} label={`${label}: effort`} onChange={(effort) => save(target, label, { effort })} /></td>
                 </tr>
               ))}

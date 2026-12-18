@@ -136,7 +136,7 @@ async function main() {
   ensureUserDir();
   setRunner(runLoop);
   openConversation();
-  const uiUrl = await startUi();
+  const { url: uiUrl } = await startUi();
   startScheduler();
   const medium = loadConfig().models.medium?.model;
   if (!medium) console.warn("No model is set up yet: open the page to choose one for the medium tier.");

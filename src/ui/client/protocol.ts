@@ -52,6 +52,7 @@ export type StateMessage = {
   workspace: string;
   tabs: TabInfo[];
   network: boolean;
+  setupNeeded: boolean;
   context: ContextUsage;
   pending: PendingApproval[];
   questions: OpenQuestion[];
@@ -81,12 +82,14 @@ export type InputReply = { ok?: boolean; notice?: string; failed?: boolean; erro
 export type SessionSummary = { id: string; startedAt: string; turns: number; preview: string; openIn: string | null };
 export type SessionsReply = { current: string; sessions: SessionSummary[] };
 
-export type ModelInfo = { name: string; issue?: string };
+export type ModelInfo = { name: string; provider?: string; issue?: string };
 export type ModelChoice = { model: string | null; effort: string | null };
 export type ConfigReply = {
   main: { model: string; effort: string | null; tier: string | null };
-  tiers: Record<"high" | "medium" | "low", ModelChoice>;
+  tiers: Record<"high" | "medium" | "low", ModelChoice>; // as saved
+  effective: Record<"high" | "medium" | "low", ModelChoice>; // what each tier gives: a tier that is not set uses medium
   models: ModelInfo[];
+  issues: Record<string, string>; // what is wrong with each model in use (the tab's, the tiers'), by name
   warning?: string;
   error?: string;
 };
@@ -117,3 +120,17 @@ export type AnalyticsReply = {
   folders: FolderStats[];
   error?: string;
 };
+
+export type ProviderInfo = {
+  id: string;
+  type: string;
+  baseUrl: string;
+  remote: boolean;
+  key: "none" | "env" | "saved";
+  keyEnv?: string;
+  keyMissing?: boolean;
+  models: string[] | null;
+  usable: number;
+  error?: string;
+};
+export type SetupReply = { needed: boolean; types: string[]; providers: ProviderInfo[]; models: ModelInfo[]; suggested?: string; error?: string };

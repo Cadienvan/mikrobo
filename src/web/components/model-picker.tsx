@@ -38,11 +38,11 @@ export function ModelPicker({ tab }: { tab: TabInfo }) {
       <PopoverTrigger asChild>
         <button
           type="button"
-          title={`${tab.tier ? `tier ${tab.tier}` : "custom: matches no tier"} · ${tab.model} · effort ${tab.effort ?? "default"}. Click to change`}
+          title={`${tab.tier ? `tier ${tab.tier}` : "custom: matches no tier"} · ${tab.model || "no model set up"} · effort ${tab.effort ?? "default"}. Click to change`}
           className="flex h-8 max-w-64 items-center gap-1.5 rounded-md border bg-card px-2 text-[13px] shadow-xs hover:bg-accent"
         >
-          <TierBadge tier={tab.tier} />
-          <span className="truncate">{tab.model}</span>
+          {tab.model && <TierBadge tier={tab.tier} />}
+          <span className="truncate">{tab.model || "no model"}</span>
           <span className="whitespace-nowrap text-muted-foreground">· {tab.effort ?? "default"}</span>
           <ChevronDownIcon className="size-3.5 opacity-60" />
         </button>
@@ -52,7 +52,7 @@ export function ModelPicker({ tab }: { tab: TabInfo }) {
         {cfg && (
           <div className="flex flex-col gap-2">
             {TIERS.map((tier) => {
-              const t = cfg.tiers[tier];
+              const t = cfg.effective[tier];
               const issue = t.model ? issueOf(cfg, t.model) : "not configured";
               return (
                 <button

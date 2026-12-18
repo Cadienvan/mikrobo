@@ -5,6 +5,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { AddressInfo } from "node:net";
 import { Answer, answerApproval, pendingApprovals } from "../approvals.js";
 import { findModel, listCatalog, modelIssue, scanProviders } from "../agents/catalog.js";
+import { loadProviders, locate } from "../providers/registry.js";
 import { applyTier, getEffort, getModel, matchingTier, setModel } from "../agents/model.js";
 import { isActive, killSubAgent } from "../agents/registry.js";
 import { listSessions, readSession, sessionFile } from "../agents/sessions.js";
@@ -15,7 +16,8 @@ import { subscribe } from "../hub.js";
 import { closeConversation, openConversation, resumableConfig, sessionOpenIn, stopTurn } from "../lifecycle.js";
 import { runEphemeral } from "../commands/index.js";
 import { applyEffort } from "../commands/model.js";
-import { TIERS, Tier, loadConfig, setTierConfig } from "../config.js";
+import { TIERS, Tier, loadConfig, setTierConfig, tierPreset } from "../config.js";
+import { describeSetup, needsSetup, removeProvider, saveProvider } from "../setup.js";
 import { isNetworkOn, setNetwork } from "../network.js";
 import { toRange } from "../analytics/range.js";
 import { analytics } from "../analytics/store.js";
@@ -43,6 +45,7 @@ function readState(conversation: Conversation) {
     workspace: WORKSPACE,
     tabs: [...conversations.values()].map((c) => tabView(c, tiers)),
     network: isNetworkOn(),
+    setupNeeded: needsSetup(loadConfig()),
     context: contextUsage(conversation),
     pending: pendingApprovals(conversation),
     questions: openQuestions(conversation),
@@ -96,10 +99,21 @@ function openStream(res: http.ServerResponse, conversation: Conversation): void 
 async function readConfig() {
   const tiers = loadConfig().models;
   const { models, problems } = await scanProviders();
+  // The models in use, and what is wrong with them. A provider that does not answer says nothing about its models.
+  const providers = loadProviders();
+  const silent = new Set(problems.map((p) => p.provider));
+  const issues: Record<string, string> = {};
+  for (const ref of [getModel(), ...TIERS.map((t) => tierPreset(tiers, t)?.model)]) {
+    if (!ref || silent.has(locate(ref, providers)?.provider.id ?? "")) continue;
+    const issue = modelIssue(models, ref, providers);
+    if (issue) issues[ref] = issue;
+  }
   return {
     main: { model: getModel(), effort: getEffort() ?? null, tier: matchingTier(current()) },
     tiers: Object.fromEntries(TIERS.map((t) => [t, { model: tiers[t]?.model ?? null, effort: tiers[t]?.effort ?? null }])),
+    effective: Object.fromEntries(TIERS.map((t) => [t, { model: tierPreset(tiers, t)?.model ?? null, effort: tierPreset(tiers, t)?.effort ?? null }])),
     models,
+    issues,
     ...(problems.length ? { warning: problems.map((p) => p.error).join("; ") } : {}),
   };
 }
@@ -209,7 +223,7 @@ function guard(token: string, getPort: () => number) {
   };
 }
 
-export async function startUi(): Promise<string> {
+export async function startUi(): Promise<{ url: string; close: () => Promise<void> }> {
   const token = randomBytes(16).toString("hex");
   let port = DEFAULT_PORT;
   const check = guard(token, () => port);
@@ -274,6 +288,17 @@ export async function startUi(): Promise<string> {
           const error = await writeConfig(await readJson(req));
           return error ? json(400, { error }) : json(200, await readConfig());
         }
+        if (req.method === "GET" && url.pathname === "/api/setup") {
+          return json(200, await describeSetup());
+        }
+        if (req.method === "POST" && url.pathname === "/api/providers") {
+          // The key comes in the body and goes straight into the config file: it is never echoed back.
+          const { remove, ...provider } = await readJson(req);
+          if (typeof provider.id !== "string") return json(400, { error: "missing name" });
+          if (remove === true) removeProvider(provider.id);
+          else saveProvider(provider);
+          return json(200, await describeSetup());
+        }
         if (req.method === "POST" && url.pathname === "/api/network") {
           const { on } = await readJson(req);
           if (typeof on !== "boolean") return json(400, { error: "invalid value" });
@@ -326,7 +351,8 @@ export async function startUi(): Promise<string> {
     try {
       await listen(server, DEFAULT_PORT + attempt);
       port = (server.address() as AddressInfo).port;
-      return `http://localhost:${port}/?token=${token}`;
+      const close = () => new Promise<void>((resolve) => (server.closeAllConnections(), server.close(() => resolve())));
+      return { url: `http://localhost:${port}/?token=${token}`, close };
     } catch (err: any) {
       if (err.code !== "EADDRINUSE") throw err;
     }

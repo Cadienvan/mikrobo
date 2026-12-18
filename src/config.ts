@@ -71,7 +71,8 @@ export function setTierConfig(tier: Tier, patch: { model?: string; effort?: Effo
 // Adds or replaces a provider; a null config removes it.
 export function setProviderConfig(id: string, config: ProviderConfig | null, file = CONFIG_FILE): void {
   updateRaw(file, (raw) => {
-    const providers = isRecord(raw.providers) ? { ...raw.providers } : {};
+    // A file that lists no providers means a local Ollama: adding one must not make that disappear.
+    const providers: Record<string, unknown> = isRecord(raw.providers) ? { ...raw.providers } : { [DEFAULT_PROVIDER]: { type: "ollama" } };
     if (config) providers[id] = config;
     else delete providers[id];
     raw.providers = providers;

@@ -4,6 +4,7 @@ import { MAIN } from "@client/session-state.js";
 import { useSession } from "@/hooks/use-session";
 import { useStickToBottom } from "@/hooks/use-stick-to-bottom";
 import { useAttentionSignals } from "@/hooks/use-attention-signals";
+import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SidebarContent, type DialogName } from "@/components/sidebar";
@@ -18,6 +19,7 @@ import { HistoryDialog } from "@/components/dialogs/history-dialog";
 import { SchedulesDialog } from "@/components/dialogs/schedules-dialog";
 import { AnalyticsDialog } from "@/components/dialogs/analytics-dialog";
 import { ModelsDialog } from "@/components/dialogs/models-dialog";
+import { SetupDialog } from "@/components/dialogs/setup-dialog";
 
 export function App() {
   const { state, status, unread, tab, switchTab: rawSwitch } = useSession();
@@ -36,6 +38,14 @@ export function App() {
   const othersWaiting = tabs.some((t) => t.approvals + t.questions > 0);
 
   useEffect(() => setNotice(null), [tab]);
+  // The first time the page learns that no model is set up, the setup opens by itself.
+  const offered = useRef(false);
+  const setupNeeded = server?.setupNeeded ?? false;
+  useEffect(() => {
+    if (!setupNeeded || offered.current) return;
+    offered.current = true;
+    setDialog("setup");
+  }, [setupNeeded]);
   const switchTab = useCallback((id: string) => {
     setDrawer(false);
     rawSwitch(id);
@@ -89,6 +99,12 @@ export function App() {
                   </div>
                 )}
                 <div aria-live="polite" className="sr-only">{announcement}</div>
+                {setupNeeded && (
+                  <div role="status" className="mb-2 flex items-center gap-3 rounded-xl border bg-card px-3.5 py-2.5 text-[13px]">
+                    <span className="flex-1">No model is set up yet, so MIKROBO cannot answer.</span>
+                    <Button size="sm" onClick={() => setDialog("setup")}>Set up</Button>
+                  </div>
+                )}
                 {notice && <Notice key={notice.key} notice={notice} onHide={hideNotice} />}
                 {server?.queued.map((text, i) => <div key={i} className="mb-1 text-xs text-muted-foreground">Queued: {text}</div>)}
                 <Composer
@@ -111,6 +127,7 @@ export function App() {
       <SchedulesDialog {...dialogProps("schedules")} onSwitch={switchTab} />
       <AnalyticsDialog {...dialogProps("analytics")} onSwitch={switchTab} />
       <ModelsDialog {...dialogProps("models")} />
+      <SetupDialog {...dialogProps("setup")} />
     </TooltipProvider>
   );
 }

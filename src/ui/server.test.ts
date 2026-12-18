@@ -1,0 +1,87 @@
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { fakeServer, json } from "../providers/fake-server.js";
+
+const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-ui-")));
+process.env.MIKROBO_HOME = home;
+process.env.UI_PORT = String(41000 + Math.floor(Math.random() * 2000));
+process.chdir(home);
+const ollama = await fakeServer((seen, res) => json(res, seen.url === "/api/tags" ? { models: [{ name: "gemma3", capabilities: ["tools"] }] } : {}));
+fs.writeFileSync(path.join(home, "config.json"), JSON.stringify({ providers: { ollama: { type: "ollama", baseUrl: ollama.url } } }));
+
+const { startUi } = await import("./server.js");
+const { openConversation } = await import("../lifecycle.js");
+openConversation();
+const ui = await startUi();
+after(async () => {
+  await ui.close();
+  await ollama.close();
+});
+
+const { origin, searchParams } = new URL(ui.url);
+const token = searchParams.get("token")!;
+const call = async (pathname: string, body?: unknown, headers: Record<string, string> = { "x-mikrobo-token": token }) => {
+  const res = await fetch(origin + pathname, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: res.status, body: res.headers.get("content-type")?.includes("json") ? await res.json() : await res.text() };
+};
+const stateOf = async () => {
+  const res = await fetch(`${origin}/api/stream`, { headers: { "x-mikrobo-token": token } });
+  const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let text = "";
+  while (!text.includes('"type":"state"')) text += (await reader.read()).value ?? "";
+  await reader.cancel();
+  return JSON.parse(text.split("\n").find((l) => l.includes('"type":"state"'))!);
+};
+
+test("the setup endpoints need the token like every other", async () => {
+  assert.equal((await call("/api/setup", undefined, {})).status, 403);
+  assert.equal((await call("/api/providers", { id: "x", type: "ollama" }, { "content-type": "application/json" })).status, 403);
+});
+
+test("before the first setup the page is told one is needed, and what could be used", async () => {
+  assert.equal((await stateOf()).setupNeeded, true);
+  const { status, body } = await call("/api/setup");
+  assert.equal(status, 200);
+  assert.deepEqual([body.needed, body.types, body.suggested], [true, ["ollama"], "ollama/gemma3"]);
+  assert.deepEqual(body.models.map((m: { name: string }) => m.name), ["ollama/gemma3"]);
+});
+
+test("choosing the medium tier ends the setup and the tab follows it", async () => {
+  const { status, body } = await call("/api/config", { target: "medium", model: "gemma3" });
+  assert.equal(status, 200);
+  assert.equal(body.tiers.medium.model, "ollama/gemma3");
+  assert.deepEqual(body.effective.high, { model: "ollama/gemma3", effort: null }, "high is not set: it gives medium");
+  assert.deepEqual(body.issues, {});
+  const state = await stateOf();
+  assert.equal(state.setupNeeded, false);
+  assert.equal(state.tabs[0].model, "ollama/gemma3");
+  assert.equal((await call("/api/setup")).body.needed, false);
+});
+
+test("a provider is added from the page, with its key kept in the file and never sent back", async () => {
+  const { status, body } = await call("/api/providers", { id: "box", type: "ollama", baseUrl: ollama.url, apiKey: "sk-TOP-SECRET" });
+  assert.equal(status, 200);
+  assert.deepEqual(body.providers.map((p: { id: string }) => p.id), ["ollama", "box"]);
+  assert.equal(body.providers[1].key, "saved");
+  assert.doesNotMatch(JSON.stringify(body), /TOP-SECRET/);
+  const file = path.join(home, "config.json");
+  assert.match(fs.readFileSync(file, "utf-8"), /sk-TOP-SECRET/);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.doesNotMatch(JSON.stringify((await call("/api/config")).body), /TOP-SECRET/);
+});
+
+test("a provider that is wrong or in use is refused with the reason", async () => {
+  assert.deepEqual((await call("/api/providers", { id: "Bad Name", type: "ollama" })).body.error.slice(0, 21), "Invalid provider name");
+  assert.equal((await call("/api/providers", { type: "ollama" })).status, 400);
+  const used = await call("/api/providers", { id: "ollama", remove: true });
+  assert.equal(used.status, 400);
+  assert.match(used.body.error, /medium tier uses a model from ollama/);
+  assert.equal((await call("/api/providers", { id: "box", remove: true })).status, 200);
+});

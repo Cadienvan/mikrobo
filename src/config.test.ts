@@ -57,11 +57,12 @@ test("setTierConfig creates the folder and the file when there is none yet, priv
 test("setProviderConfig adds, replaces and removes a provider without touching the rest", () => {
   const file = write({ models: { medium: { provider: "ollama", model: "m" } }, mcpServers: { s: { command: "x" } } });
   setProviderConfig("openai", { type: "openai", apiKey: { env: "OPENAI_API_KEY" } }, file);
-  setProviderConfig("ollama", { type: "ollama" }, file);
-  assert.deepEqual(Object.keys(read(file).providers), ["openai", "ollama"]);
+  assert.deepEqual(read(file).providers, { ollama: { type: "ollama" }, openai: { type: "openai", apiKey: { env: "OPENAI_API_KEY" } } }, "a file with no providers meant a local Ollama: it stays");
+  setProviderConfig("ollama", { type: "ollama", baseUrl: "http://box:11434" }, file);
+  assert.deepEqual(Object.keys(read(file).providers), ["ollama", "openai"]);
   assert.deepEqual(read(file).mcpServers, { s: { command: "x" } });
   setProviderConfig("openai", null, file);
-  assert.deepEqual(read(file).providers, { ollama: { type: "ollama" } });
+  assert.deepEqual(read(file).providers, { ollama: { type: "ollama", baseUrl: "http://box:11434" } });
   assert.deepEqual(read(file).models, { medium: { provider: "ollama", model: "m" } });
 });
 

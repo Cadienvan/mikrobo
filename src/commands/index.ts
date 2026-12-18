@@ -9,6 +9,7 @@ import { network } from "./network.js";
 import { rulesCommand } from "./rules.js";
 import { schedule } from "./schedule.js";
 import { session } from "./session.js";
+import { provider, setup } from "./setup.js";
 import { skills } from "./skills.js";
 
 const commands: Record<string, Command> = {};
@@ -16,6 +17,8 @@ const register = (command: Command) => {
   commands[command.name] = command;
 };
 
+register(setup);
+register(provider);
 register(model);
 register(effort);
 register(agents);

@@ -177,7 +177,7 @@ test("state normalizes tabs from an older server", () => {
     type: "state",
     workspace: "/w",
     tabs: [{ id: "t1", session: "s", title: "", busy: false, pending: 2, model: "m", effort: null, tier: null } as never],
-    network: false,
+    network: false, setupNeeded: false,
     context: { used: 1, total: 2, estimated: false },
     pending: [],
     questions: [],
