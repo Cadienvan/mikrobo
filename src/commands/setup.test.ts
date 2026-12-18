@@ -34,7 +34,7 @@ test("/setup lists the providers and models, and says how to choose when several
   assert.match(notice, /- ollama\/gemma3\n- ollama\/qwen3/);
   assert.doesNotMatch(notice, /vision/, "a model without tools is not offered");
   assert.match(notice, /Choose the model for the medium tier/);
-  assert.match(notice, /\/provider add <name> <ollama\|openai>/);
+  assert.match(notice, /\/provider add <name> <ollama\|openai\|anthropic>/);
 });
 
 test("/setup <model> sets the medium tier, with or without the provider in the name, and an effort", async () => {
