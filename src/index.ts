@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { Message } from "ollama";
+import type { Message } from "./providers/types.js";
 import { runSteps } from "./agents/run-steps.js";
 import { runCommand } from "./commands/index.js";
 import { listCatalog, modelIssue } from "./agents/catalog.js";
@@ -133,7 +133,7 @@ async function main() {
   openConversation();
   const uiUrl = await startUi();
   startScheduler();
-  const issue = modelIssue(await listCatalog().catch(() => [{ name: DEFAULT_MODEL }]), DEFAULT_MODEL);
+  const issue = modelIssue(await listCatalog(), DEFAULT_MODEL);
   if (issue) console.warn(`Warning: the default model ${DEFAULT_MODEL} is not usable (${issue}). Change it from the page or with OLLAMA_MODEL.`);
   console.log(`MIKROBO (${DEFAULT_MODEL}) running in: ${WORKSPACE}`);
   console.log(`Open in your browser: ${uiUrl}`);

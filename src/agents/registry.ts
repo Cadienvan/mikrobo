@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { Message } from "ollama";
+import type { Message } from "../providers/types.js";
 import { denyAll } from "../approvals.js";
 import { current } from "../conversation.js";
 import { emit } from "./activity.js";

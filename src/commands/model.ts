@@ -1,4 +1,4 @@
-import { CatalogModel, listCatalog, modelIssue } from "#agents/catalog.js";
+import { CatalogModel, findModel, listCatalog, modelIssue } from "#agents/catalog.js";
 import { getEffort, getModel, setEffort, setModel } from "#agents/model.js";
 import { EFFORTS, TIERS, Effort, Tier, isEffort, loadConfig, setTierConfig } from "#config.js";
 import { Command } from "./models.js";
@@ -44,13 +44,13 @@ export function describeConfig(catalog: CatalogModel[]): string {
 
 export const model: Command = {
   name: "model",
-  description: "List Ollama models, switch model or effort, or configure a sub-agent tier",
+  description: "List models, switch model or effort, or configure a sub-agent tier",
   usage: "/model [name] [--tier high|medium|low] [--effort off|low|medium|high|default]",
   details: [
     "`/model`: installed models, the one in use, the tiers with model and effort",
-    "`/model <name>`: switches this tab to that model (only models that support tools)",
+    "`/model <name>`: switches this tab to that model, written <provider>/<model> (only models that support tools); the provider can be left out if only one has it",
     "`/model <name> --tier high|medium|low`: assigns the model to a tier, used by sub-agents (does not change the active model)",
-    "`--effort off|low|medium|high|default`: reasoning level (Ollama's `think`), for the model in use or for the given tier",
+    "`--effort off|low|medium|high|default`: reasoning level, for the model in use or for the given tier",
   ],
   async run(args) {
     const catalog = await listCatalog();
@@ -71,14 +71,16 @@ export const model: Command = {
 
     const results: string[] = [];
     if (wanted) {
-      const issue = modelIssue(catalog, wanted);
+      const found = findModel(catalog, wanted);
+      if ("error" in found) return found.error;
+      const issue = modelIssue(catalog, found.ref);
       if (issue) return `Model not usable (${issue}): ${wanted}. Use \`/model\` for the list.`;
       if (tier) {
-        setTierConfig(tier as Tier, { model: wanted });
-        results.push(`Tier ${tier}: ${wanted}`);
+        setTierConfig(tier as Tier, { model: found.ref });
+        results.push(`Tier ${tier}: ${found.ref}`);
       } else {
-        setModel(wanted);
-        results.push(`Active model: ${wanted}`);
+        setModel(found.ref);
+        results.push(`Active model: ${found.ref}`);
       }
     }
     if (effort !== undefined) results.push(applyEffort(effort, tier));

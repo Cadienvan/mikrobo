@@ -58,8 +58,7 @@
     "vite": "^8.4.4"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "ollama": "^0.6.4"
+    "@modelcontextprotocol/sdk": "^1.32.2"
   },
   "imports": {
     "#agents/*": "./dist/agents/*",

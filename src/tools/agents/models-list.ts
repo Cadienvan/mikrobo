@@ -6,7 +6,7 @@ import { defineTool } from "#tools/models.js";
 export default defineTool({
   name: "models_list",
   description:
-    "Lists the installed Ollama models that can use tools and the model and reasoning effort (off, low, medium, high) configured by the user for each tier (high, medium, low). " +
+    "Lists the models that can use tools, as <provider>/<model>, and the model and reasoning effort (off, low, medium, high) configured by the user for each tier (high, medium, low). " +
     "Use it to choose the model of a sub-agent before agent_spawn.",
   parameters: { properties: {} },
   exec: async () => {
@@ -15,7 +15,7 @@ export default defineTool({
       {
         current: { model: getModel(), effort: getEffort() ?? null },
         tiers: Object.fromEntries(TIERS.map((t) => [t, tiers[t] ?? null])),
-        installed: usableNames(await listCatalog()),
+        available: usableNames(await listCatalog()),
       },
       null,
       2

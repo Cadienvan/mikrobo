@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { Message } from "ollama";
+import type { Message } from "../providers/types.js";
 import { registerSubAgent } from "../agents/registry.js";
 import { Conversation, runIn } from "../conversation.js";
 
@@ -27,10 +27,11 @@ process.chdir(ws);
 const { createStore, setAnalytics } = await import("../analytics/store.js");
 setAnalytics(createStore(path.join(ws, "analytics.db")));
 const { runSteps } = await import("../agents/run-steps.js");
+const { createProviders } = await import("../providers/registry.js");
 
 const run = (messages: Message[], systemPrompt?: string) =>
   runIn(new Conversation("s-steps"), () =>
-    runSteps({ context: { agentId: "main" }, messages, tools: {}, signal: new AbortController().signal, systemPrompt }),
+    runSteps({ context: { agentId: "main" }, messages, tools: {}, signal: new AbortController().signal, systemPrompt, providers: createProviders(undefined) }),
   );
 
 test("runSteps: the prompt sent to the model contains the base prompt and the rules", async () => {

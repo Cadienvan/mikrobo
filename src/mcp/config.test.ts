@@ -138,7 +138,7 @@ test("loadConfig keeps mcpServers and the old tier format still works", () => {
   const file = path.join(tempDir(), "mikrobo.config.json");
   put(file, { models: { high: "old-model", low: { model: "m", effort: "off" } }, mcpServers: { s: { command: "x" } } });
   assert.deepEqual(loadConfig(file), {
-    models: { high: { model: "old-model" }, low: { model: "m", effort: "off" } },
+    models: { high: { model: "ollama/old-model" }, low: { model: "ollama/m", effort: "off" } },
     mcpServers: { s: { command: "x" } },
   });
 });
@@ -156,7 +156,7 @@ test("setTierConfig does not delete MCP servers from the file", () => {
   setTierConfig("high", { model: "big", effort: "high" }, file);
   const written = JSON.parse(fs.readFileSync(file, "utf-8"));
   assert.deepEqual(written.mcpServers, { s: { command: "x", args: ["a"], env: { K: "v" } } });
-  assert.deepEqual(written.models, { low: { model: "m" }, high: { model: "big", effort: "high" } });
+  assert.deepEqual(written.models, { low: { model: "m" }, high: { provider: "ollama", model: "big", effort: "high" } });
 });
 
 test("the example config is valid: tiers are read and the example server passes validation", () => {

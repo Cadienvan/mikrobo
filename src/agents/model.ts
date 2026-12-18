@@ -1,11 +1,12 @@
 import { Effort, TIERS, Tier, loadConfig } from "../config.js";
 import { Conversation, current } from "../conversation.js";
 import { stateChanged } from "../hub.js";
+import { canonicalRef } from "./catalog.js";
 
 // Model and effort belong to the tab: changing them in one does not touch the others.
 export const getModel = (): string => current().model;
 export const setModel = (name: string): void => {
-  current().model = name;
+  current().model = canonicalRef(name);
   stateChanged();
 };
 

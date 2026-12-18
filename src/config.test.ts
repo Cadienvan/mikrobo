@@ -1,0 +1,75 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { loadConfig, setProviderConfig, setTierConfig } from "./config.js";
+
+const temp = (): string => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-config-")));
+const write = (content: unknown): string => {
+  const file = path.join(temp(), "config.json");
+  fs.writeFileSync(file, JSON.stringify(content));
+  return file;
+};
+const read = (file: string) => JSON.parse(fs.readFileSync(file, "utf-8"));
+
+test("tiers with a provider come out as <provider>/<model>; providers is absent when the file has none", () => {
+  const file = write({ models: { medium: { provider: "box", model: "llama3:8b", effort: "low" } } });
+  assert.deepEqual(loadConfig(file), { models: { medium: { model: "ollama/box/llama3:8b", effort: "low" } } }, "box is not a configured provider: the name is Ollama's");
+  const withProvider = write({ providers: { box: { type: "ollama", baseUrl: "http://box:11434" } }, models: { medium: { provider: "box", model: "llama3:8b" } } });
+  assert.deepEqual(loadConfig(withProvider).models, { medium: { model: "box/llama3:8b" } });
+});
+
+test("a tier written with the bare name of an Ollama model is read with the provider added", () => {
+  const file = write({ models: { high: "gemma3:4b", low: { model: "qwen3" } } });
+  assert.deepEqual(loadConfig(file).models, { high: { model: "ollama/gemma3:4b" }, low: { model: "ollama/qwen3" } });
+});
+
+test("setTierConfig writes the provider next to the model, keeps everything else and leaves a private file", () => {
+  const file = write({ providers: { box: { type: "ollama", baseUrl: "http://box:11434" } }, theme: "dark", models: { low: { provider: "box", model: "m" } } });
+  fs.chmodSync(file, 0o644);
+  setTierConfig("medium", { model: "box/llama3", effort: "high" }, file);
+  setTierConfig("low", { effort: null }, file);
+  assert.deepEqual(read(file), {
+    providers: { box: { type: "ollama", baseUrl: "http://box:11434" } },
+    theme: "dark",
+    models: { low: { provider: "box", model: "m" }, medium: { provider: "box", model: "llama3", effort: "high" } },
+  });
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600, "API keys may be in there");
+});
+
+test("setTierConfig refuses a model whose provider does not exist, and writes nothing", () => {
+  const file = write({ providers: { box: { type: "ollama" } }, models: {} });
+  const before = fs.readFileSync(file, "utf-8");
+  assert.throws(() => setTierConfig("high", { model: "llama3" }, file), /Unknown provider in llama3/);
+  assert.equal(fs.readFileSync(file, "utf-8"), before);
+});
+
+test("setTierConfig creates the folder and the file when there is none yet, private to the user", () => {
+  const dir = path.join(temp(), "nested", "mikrobo");
+  const file = path.join(dir, "config.json");
+  setTierConfig("medium", { model: "gemma3" }, file);
+  assert.deepEqual(read(file), { models: { medium: { provider: "ollama", model: "gemma3" } } });
+  assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+});
+
+test("setProviderConfig adds, replaces and removes a provider without touching the rest", () => {
+  const file = write({ models: { medium: { provider: "ollama", model: "m" } }, mcpServers: { s: { command: "x" } } });
+  setProviderConfig("openai", { type: "openai", apiKey: { env: "OPENAI_API_KEY" } }, file);
+  setProviderConfig("ollama", { type: "ollama" }, file);
+  assert.deepEqual(Object.keys(read(file).providers), ["openai", "ollama"]);
+  assert.deepEqual(read(file).mcpServers, { s: { command: "x" } });
+  setProviderConfig("openai", null, file);
+  assert.deepEqual(read(file).providers, { ollama: { type: "ollama" } });
+  assert.deepEqual(read(file).models, { medium: { provider: "ollama", model: "m" } });
+});
+
+test("a broken or missing file reads as the empty config and the next write starts clean", () => {
+  const file = path.join(temp(), "config.json");
+  assert.deepEqual(loadConfig(file), { models: {} });
+  fs.writeFileSync(file, "{ broken");
+  assert.deepEqual(loadConfig(file), { models: {} });
+  setTierConfig("low", { model: "m" }, file);
+  assert.deepEqual(read(file), { models: { low: { provider: "ollama", model: "m" } } });
+});

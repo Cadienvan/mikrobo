@@ -4,11 +4,14 @@ import fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { syncBuiltinESMExports } from "node:module";
-import type { Message } from "ollama";
+import type { Message } from "../providers/types.js";
 import { Conversation, runIn } from "../conversation.js";
 import type { AgentTool } from "../tools/models.js";
 import { createStore, setAnalytics } from "../analytics/store.js";
 import { runSteps } from "./run-steps.js";
+import { createProviders } from "../providers/registry.js";
+
+const providers = createProviders(undefined); // a local Ollama, whatever the real config says
 import { subscribe, type Update } from "../hub.js";
 
 // Metrics go to a temporary database, never to the real data/ folder.
@@ -46,7 +49,7 @@ const tool = (name: string, exec: AgentTool["exec"]): AgentTool => ({
 const names = (s: Sent) => (s.tools ?? []).map((t) => t.function.name);
 const run = (messages: Message[], tools: Parameters<typeof runSteps>[0]["tools"]) =>
   runIn(new Conversation("s-dyn"), () =>
-    runSteps({ context: { agentId: "main" }, messages, tools, signal: new AbortController().signal }),
+    runSteps({ context: { agentId: "main" }, messages, tools, signal: new AbortController().signal, providers }),
   );
 
 test("a tool list given as a function is re-evaluated at every step, and the executed tool comes from that step", async () => {
@@ -66,6 +69,20 @@ test("a tool list given as a function is re-evaluated at every step, and the exe
   assert.deepEqual(names(sent[1]), ["second"], "the second step sees the new list");
   assert.deepEqual(executed, ['first:{"x":1}']);
   assert.equal(messages.find((m) => m.role === "tool")?.content, "ok-first");
+});
+
+test("the history pairs every tool call with its result by id, so any provider can read it back", async () => {
+  sent.length = 0;
+  const messages: Message[] = [{ role: "user", content: "go" }];
+  await run(messages, { first: tool("first", async () => "ok-first") });
+  const assistant = messages.find((m) => m.role === "assistant" && m.toolCalls?.length);
+  const result = messages.find((m) => m.role === "tool");
+  assert.ok(assistant?.role === "assistant" && result?.role === "tool");
+  assert.equal(assistant.toolCalls![0].name, "first");
+  assert.equal(result.toolCallId, assistant.toolCalls![0].id);
+  assert.equal(result.name, "first");
+  const wire = sent[1] as unknown as { messages: { role: string; tool_name?: string }[] };
+  assert.equal(wire.messages.at(-1)?.tool_name, "first", "and the second request carries it back to Ollama");
 });
 
 test("a tool that is not in that step's list is unknown", async () => {

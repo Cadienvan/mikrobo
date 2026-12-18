@@ -1,11 +1,12 @@
-import { Message, Ollama } from "ollama";
 import { randomBytes } from "node:crypto";
 import { AgentContext, AgentTool } from "#tools/models.js";
-import { Effort, toThink } from "#config.js";
+import { Effort } from "#config.js";
+import type { Message, ToolCall } from "../providers/types.js";
+import { Providers, loadProviders, resolveTarget } from "../providers/registry.js";
 import { current } from "../conversation.js";
 import { publish } from "../hub.js";
 import { emit, emitThinking, emitUsage } from "./activity.js";
-import { MAIN_AGENT_ID, NUM_CTX } from "./constants.js";
+import { MAIN_AGENT_ID } from "./constants.js";
 import { systemPromptFor } from "../rules/context.js";
 import { setLastUsage } from "./usage.js";
 import { getEffort, getModel } from "./model.js";
@@ -37,42 +38,21 @@ export type RunStepsOptions = {
   model?: string;
   effort?: Effort;
   systemPrompt?: string; // base prompt: at every step it becomes messages[0] together with the rules in force
+  providers?: Providers; // where models come from: the configured ones unless a test gives its own
 };
-
-// Not every model supports `think`: in that case the call is repeated without it.
-const rejectsThink = (err: any) => /think/i.test(String(err?.message));
-
-// The client can only cancel a stream that has started: passing the signal to fetch also stops the wait for the first token.
-const abortableClient = (signal: AbortSignal): Ollama =>
-  new Ollama({
-    fetch: (input, init) => fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, signal]) : signal }),
-  });
 
 export async function runSteps(options: RunStepsOptions): Promise<{ finalText: string; hitLimit: boolean }> {
   const { messages, beforeStep, signal } = options;
   const { agentId } = options.context;
   const context: AgentContext = { agentId, signal };
   const isMain = agentId === MAIN_AGENT_ID;
-  const model = options.model ?? getModel();
-  const think = toThink(isMain ? getEffort() : options.effort);
-  const client = abortableClient(signal);
+  const target = resolveTarget(options.model ?? getModel(), options.providers ?? loadProviders());
+  const model = target.ref;
+  const effort = isMain ? getEffort() : options.effort;
   const conversation = current();
   conversation.autoAnswer.delete(agentId); // it applied to the previous turn
   let steps = 0;
   let finalText = "";
-
-  const chat = (withThink: typeof think, tools: Record<string, AgentTool>) =>
-    client.chat({
-      model,
-      messages,
-      stream: true,
-      tools: Object.values(tools),
-      ...(withThink !== undefined ? { think: withThink } : {}),
-      options: {
-        num_ctx: NUM_CTX, // Essential so that files read are not truncated!
-        temperature: 0.1, // Low temperature = much more precise tool calls
-      },
-    });
 
   while (steps < MAX_STEPS && !signal.aborted) {
     steps++;
@@ -83,28 +63,32 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
     }
     await beforeStep?.();
 
-    const reply: Message = { role: "assistant", content: "" };
+    const reply: { content: string; thinking?: string; thinkingSignature?: string; toolCalls: ToolCall[] } = { content: "", toolCalls: [] };
     let inputTokens = 0;
     let outputTokens = 0;
     emitThinking(agentId, true);
     try {
-      const stream = await chat(think, tools).catch((err) => {
-        if (think === undefined || signal.aborted || !rejectsThink(err)) throw err;
-        return chat(undefined, tools);
+      const stream = target.provider.chat({
+        model: target.model,
+        messages,
+        tools: Object.values(tools).map(({ type, function: definition }) => ({ type, function: definition })),
+        effort,
+        signal,
       });
-      for await (const { message, prompt_eval_count, eval_count } of stream) {
-        if (message?.thinking) {
-          reply.thinking = (reply.thinking ?? "") + message.thinking;
-          publish({ type: "delta", conversation, agent: agentId, text: message.thinking, reasoning: true });
-        }
-        if (message?.tool_calls?.length) reply.tool_calls = [...(reply.tool_calls ?? []), ...message.tool_calls];
-        if (message?.content) {
-          reply.content += message.content;
+      for await (const chunk of stream) {
+        if (chunk.type === "thinking") {
+          reply.thinking = (reply.thinking ?? "") + chunk.text;
+          publish({ type: "delta", conversation, agent: agentId, text: chunk.text, reasoning: true });
+        } else if (chunk.type === "thinking_signature") reply.thinkingSignature = chunk.signature;
+        else if (chunk.type === "tool_call") reply.toolCalls.push(chunk.call);
+        else if (chunk.type === "text") {
+          reply.content += chunk.text;
           conversation.partials.set(agentId, reply.content);
-          publish({ type: "delta", conversation, agent: agentId, text: message.content });
+          publish({ type: "delta", conversation, agent: agentId, text: chunk.text });
+        } else {
+          inputTokens = chunk.input;
+          outputTokens = chunk.output;
         }
-        inputTokens = prompt_eval_count ?? inputTokens;
-        outputTokens = eval_count ?? outputTokens;
       }
     } catch (err) {
       if (!signal.aborted) throw err;
@@ -129,22 +113,28 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
     if (isMain) setLastUsage(inputTokens, outputTokens);
 
     // Always add the assistant's reply to the history
-    messages.push(reply);
+    messages.push({
+      role: "assistant",
+      content: reply.content,
+      ...(reply.thinking ? { thinking: reply.thinking } : {}),
+      ...(reply.thinkingSignature ? { thinkingSignature: reply.thinkingSignature } : {}),
+      ...(reply.toolCalls.length ? { toolCalls: reply.toolCalls } : {}),
+    });
 
     if (reply.content) emit(agentId, "assistant", reply.content);
 
-    if (!reply.tool_calls?.length) {
+    if (!reply.toolCalls.length) {
       finalText = reply.content;
       return { finalText, hitLimit: false }; // No tool requested: turn complete
     }
 
-    for (const call of reply.tool_calls) {
+    for (const call of reply.toolCalls) {
       // Every tool call gets a result anyway, otherwise the history stays inconsistent for the next turn.
       if (signal.aborted) {
-        messages.push({ role: "tool", content: INTERRUPTED });
+        messages.push({ role: "tool", content: INTERRUPTED, toolCallId: call.id, name: call.name });
         continue;
       }
-      const { name, arguments: args } = call.function;
+      const { name, arguments: args } = call;
       const callId = randomBytes(4).toString("hex");
       emit(agentId, "tool", name, undefined, undefined, { call: callId, args });
 
@@ -154,13 +144,13 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
         const result = await runTool(tools, name, args, context);
         recordTool(true);
         emit(agentId, "tool_result", result, undefined, undefined, { call: callId });
-        messages.push({ role: "tool", content: result });
+        messages.push({ role: "tool", content: result, toolCallId: call.id, name });
       } catch (err: any) {
         recordTool(false);
         // Return the error as the tool result so the model can correct itself
         const content = signal.aborted ? INTERRUPTED : `ERROR running ${name}: ${err.stderr || err.message}`;
         emit(agentId, "tool_result", content, undefined, undefined, { call: callId, error: true });
-        messages.push({ role: "tool", content });
+        messages.push({ role: "tool", content, toolCallId: call.id, name });
       }
     }
   }

@@ -1,4 +1,4 @@
-import { Message } from "ollama";
+import type { Message } from "../providers/types.js";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";

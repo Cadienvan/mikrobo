@@ -1,51 +1,54 @@
-import ollama, { ModelResponse } from "ollama";
+import { Providers, loadProviders, locate } from "../providers/registry.js";
+import { joinRef } from "../providers/ref.js";
 
-export type CatalogModel = { name: string; issue?: string };
+// name is "<provider>/<model>".
+export type CatalogModel = { name: string; provider: string; issue?: string };
+export type ProviderProblem = { provider: string; error: string };
 
-// Fields that /api/tags returns but the client types do not declare.
-type ListedModel = ModelResponse & { capabilities?: string[]; remote_host?: string };
-type Details = { capabilities?: string[]; retired?: boolean };
+const LIST_TIMEOUT_MS = 5000;
 
-const DETAILS_TTL_MS = 10 * 60_000;
-const SHOW_TIMEOUT_MS = 3000;
-const cache = new Map<string, { at: number; details: Details }>();
-
-async function inspect(name: string): Promise<Details> {
-  const cached = cache.get(name);
-  if (cached && Date.now() - cached.at < DETAILS_TTL_MS) return cached.details;
-
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("timeout")), SHOW_TIMEOUT_MS);
-  });
-  let details: Details;
-  try {
-    details = { capabilities: (await Promise.race([ollama.show({ model: name }), timeout])).capabilities };
-  } catch (err: any) {
-    if (!/retired/i.test(String(err?.message))) return {};
-    details = { retired: true };
-  } finally {
-    clearTimeout(timer);
-  }
-  cache.set(name, { at: Date.now(), details });
-  return details;
+// A provider that does not answer is reported, it does not hide the others.
+export async function scanProviders(providers: Providers = loadProviders()): Promise<{ models: CatalogModel[]; problems: ProviderProblem[] }> {
+  const models: CatalogModel[] = [];
+  const problems: ProviderProblem[] = [];
+  await Promise.all(
+    [...providers.values()].map(async (provider) => {
+      try {
+        for (const m of await provider.listModels(AbortSignal.timeout(LIST_TIMEOUT_MS))) {
+          models.push({ name: joinRef(provider.id, m.name), provider: provider.id, ...(m.issue ? { issue: m.issue } : {}) });
+        }
+      } catch (err: any) {
+        problems.push({ provider: provider.id, error: err.message });
+      }
+    }),
+  );
+  const order = [...providers.keys()];
+  models.sort((a, b) => order.indexOf(a.provider) - order.indexOf(b.provider) || a.name.localeCompare(b.name));
+  return { models, problems };
 }
 
-// A retired cloud model stays in the local list with its capabilities: only /api/show tells.
-async function describe(model: ListedModel): Promise<CatalogModel> {
-  const details = model.remote_host || !model.capabilities ? await inspect(model.name) : {};
-  if (details.retired) return { name: model.name, issue: "retired" };
-  const capabilities = model.capabilities ?? details.capabilities;
-  return capabilities?.includes("tools") ? { name: model.name } : { name: model.name, issue: "no tools" };
+// The full "<provider>/<model>" name of a model written with or without the provider; unchanged if no provider takes it.
+export const canonicalRef = (ref: string, providers: Providers = loadProviders()): string => locate(ref, providers)?.ref ?? ref;
+
+// What the user typed in /model or picked: a full name, or a bare model name when only one provider has it.
+export function findModel(catalog: CatalogModel[], wanted: string, providers: Providers = loadProviders()): { ref: string } | { error: string } {
+  const slash = wanted.indexOf("/");
+  if (slash > 0 && providers.has(wanted.slice(0, slash))) return { ref: canonicalRef(wanted, providers) };
+  const matches = catalog.filter((m) => m.name.slice(m.provider.length + 1) === wanted);
+  if (matches.length > 1) return { error: `"${wanted}" exists in several providers (${matches.map((m) => m.name).join(", ")}): use the full name` };
+  return { ref: matches[0]?.name ?? canonicalRef(wanted, providers) };
 }
 
-export async function listCatalog(): Promise<CatalogModel[]> {
-  return await Promise.all((await ollama.list()).models.map(describe));
-}
+export const listCatalog = async (providers?: Providers): Promise<CatalogModel[]> => (await scanProviders(providers)).models;
 
 export const usableNames = (catalog: CatalogModel[]): string[] => catalog.filter((m) => !m.issue).map((m) => m.name);
 
-export function modelIssue(catalog: CatalogModel[], name: string): string | undefined {
-  const model = catalog.find((m) => m.name === name);
-  return model ? model.issue : "not installed";
+// A provider that lists its models completely (Ollama) knows what is installed. For the others the list may be partial or missing:
+// an unlisted model is let through, and the server's own answer says if it does not exist.
+export function modelIssue(catalog: CatalogModel[], ref: string, providers: Providers = loadProviders()): string | undefined {
+  const target = locate(ref, providers);
+  if (!target) return "unknown provider";
+  const model = catalog.find((m) => m.name === target.ref);
+  if (model) return model.issue;
+  return target.provider.authoritativeCatalog ? "not installed" : undefined;
 }

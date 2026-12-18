@@ -1,6 +1,6 @@
-import { Message } from "ollama";
+import type { Message } from "./providers/types.js";
 import { denyAll } from "./approvals.js";
-import { listCatalog, modelIssue } from "./agents/catalog.js";
+import { canonicalRef, listCatalog, modelIssue } from "./agents/catalog.js";
 import { MAIN_AGENT_ID } from "./agents/constants.js";
 import { killSubAgent } from "./agents/registry.js";
 import { SavedSession, newSession } from "./agents/sessions.js";
@@ -19,11 +19,11 @@ export const setRunner = (fn: Runner): void => {
 // The model saved with the session may no longer be usable: in that case the tab's model stays.
 export async function resumableConfig(saved: SavedSession): Promise<{ config?: ModelConfig; note: string }> {
   if (!saved.config) return { note: "" };
-  const catalog = await listCatalog().catch(() => null);
-  const issue = catalog && modelIssue(catalog, saved.config.model);
+  const model = canonicalRef(saved.config.model);
+  const issue = modelIssue(await listCatalog(), model);
   return issue
-    ? { note: `\nThe session's model, ${saved.config.model}, is not usable (${issue}): keeping the tab's model.` }
-    : { config: saved.config, note: `\nModel: ${saved.config.model} · effort ${saved.config.effort ?? "default"}` };
+    ? { note: `\nThe session's model, ${model}, is not usable (${issue}): keeping the tab's model.` }
+    : { config: { ...saved.config, model }, note: `\nModel: ${model} · effort ${saved.config.effort ?? "default"}` };
 }
 
 // Without its own config, the new tab inherits model and effort from the tab it is opened from.

@@ -2,6 +2,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { ROOT_DIR } from "./agents/constants.js";
 import { stateChanged } from "./hub.js";
+import { parseProviders } from "./providers/config.js";
+import { DEFAULT_PROVIDER, joinRef, splitRef } from "./providers/ref.js";
+import type { ProviderConfig } from "./providers/types.js";
 
 export const TIERS = ["high", "medium", "low"] as const;
 export type Tier = (typeof TIERS)[number];
@@ -10,50 +13,84 @@ export const EFFORTS = ["off", "low", "medium", "high"] as const;
 export type Effort = (typeof EFFORTS)[number];
 
 export type ModelConfig = { model: string; effort?: Effort };
+// model is "<provider>/<model>", see providers/ref.ts.
 export type TierConfig = { model?: string; effort?: Effort };
-// mcpServers passes through as is, unvalidated (src/mcp/config.ts does that): setTierConfig rewrites the whole file and must not lose it.
-export type Config = { models: Partial<Record<Tier, TierConfig>>; mcpServers?: Record<string, unknown> };
+// providers is undefined on a fresh install. mcpServers passes through as is, unvalidated (src/mcp/config.ts does that).
+export type Config = { providers?: Record<string, ProviderConfig>; models: Partial<Record<Tier, TierConfig>>; mcpServers?: Record<string, unknown> };
 
 export const CONFIG_FILE = path.join(ROOT_DIR, "mikrobo.config.json");
 
 export const isEffort = (value: unknown): value is Effort => EFFORTS.includes(value as Effort);
 
-// Ollama's `think` parameter: off disables reasoning, the others are the levels; undefined keeps the model's default.
-export const toThink = (effort?: Effort): boolean | "low" | "medium" | "high" | undefined =>
-  effort === undefined ? undefined : effort === "off" ? false : effort;
+const isRecord = (value: unknown): value is Record<string, any> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+function readRaw(file: string): Record<string, any> {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, "utf-8"));
+    return isRecord(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+// The file may hold keys this version does not know (and API keys): rewriting it keeps everything else as it was.
+// Only the owner can read it, because of the keys.
+function updateRaw(file: string, change: (raw: Record<string, any>) => void): void {
+  const raw = readRaw(file);
+  change(raw);
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file, JSON.stringify(raw, null, 2) + "\n", { mode: 0o600 });
+  fs.chmodSync(file, 0o600);
+  stateChanged();
+}
 
 // An effort of `null` clears the tier's setting.
 export function setTierConfig(tier: Tier, patch: { model?: string; effort?: Effort | null }, file = CONFIG_FILE): void {
-  const config = loadConfig(file);
-  const next: TierConfig = { ...config.models[tier] };
-  if (patch.model !== undefined) next.model = patch.model;
-  if (patch.effort === null) delete next.effort;
-  else if (patch.effort !== undefined) next.effort = patch.effort;
-  config.models[tier] = next;
-  fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
-  stateChanged();
+  updateRaw(file, (raw) => {
+    const providers = parseProviders(raw.providers) ?? { [DEFAULT_PROVIDER]: { type: "ollama" } };
+    const entry: Record<string, unknown> = isRecord(raw.models?.[tier]) ? { ...raw.models[tier] } : {};
+    if (patch.model !== undefined) {
+      const target = splitRef(patch.model, Object.keys(providers));
+      if (!target) throw new Error(`Unknown provider in ${patch.model}`);
+      entry.provider = target.provider;
+      entry.model = target.model;
+    }
+    if (patch.effort === null) delete entry.effort;
+    else if (patch.effort !== undefined) entry.effort = patch.effort;
+    raw.models = { ...(isRecord(raw.models) ? raw.models : {}), [tier]: entry };
+  });
+}
+
+// Adds or replaces a provider; a null config removes it.
+export function setProviderConfig(id: string, config: ProviderConfig | null, file = CONFIG_FILE): void {
+  updateRaw(file, (raw) => {
+    const providers = isRecord(raw.providers) ? { ...raw.providers } : {};
+    if (config) providers[id] = config;
+    else delete providers[id];
+    raw.providers = providers;
+  });
 }
 
 // Reread on every call: edits to the file apply at once, no restart needed.
 // Also accepts the old format, where the tier was just the model name.
 export function loadConfig(file = CONFIG_FILE): Config {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(file, "utf-8"));
-    const models: Config["models"] = {};
-    for (const tier of TIERS) {
-      const entry = parsed.models?.[tier];
-      if (typeof entry === "string") models[tier] = { model: entry };
-      else if (entry && typeof entry === "object") {
-        models[tier] = {
-          ...(typeof entry.model === "string" ? { model: entry.model } : {}),
-          ...(isEffort(entry.effort) ? { effort: entry.effort } : {}),
-        };
-      }
+  const parsed = readRaw(file);
+  const providers = parseProviders(parsed.providers);
+  // Tier models come out as "<provider>/<model>", also when the file has the bare name of an Ollama model.
+  const full = (model: string, provider?: string): string => {
+    const ref = provider ? joinRef(provider, model) : model;
+    const parts = splitRef(ref, Object.keys(providers ?? { [DEFAULT_PROVIDER]: 1 }));
+    return parts ? joinRef(parts.provider, parts.model) : ref;
+  };
+  const models: Config["models"] = {};
+  for (const tier of TIERS) {
+    const entry = parsed.models?.[tier];
+    if (typeof entry === "string") models[tier] = { model: full(entry) };
+    else if (isRecord(entry)) {
+      const model = typeof entry.model === "string" ? full(entry.model, typeof entry.provider === "string" ? entry.provider : undefined) : undefined;
+      models[tier] = { ...(model ? { model } : {}), ...(isEffort(entry.effort) ? { effort: entry.effort } : {}) };
     }
-    const { mcpServers } = parsed;
-    const isObject = mcpServers && typeof mcpServers === "object" && !Array.isArray(mcpServers);
-    return { models, ...(isObject ? { mcpServers } : {}) };
-  } catch {
-    return { models: {} };
   }
+  const { mcpServers } = parsed;
+  return { ...(providers ? { providers } : {}), models, ...(isRecord(mcpServers) ? { mcpServers } : {}) };
 }

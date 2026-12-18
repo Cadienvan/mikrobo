@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomBytes } from "node:crypto";
-import { Message } from "ollama";
+import type { Message } from "../providers/types.js";
 import { answerNote } from "../questions.js";
 import { ModelConfig, isEffort } from "../config.js";
 import { DATA_DIR, MAIN_AGENT_ID } from "./constants.js";

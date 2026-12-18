@@ -1,4 +1,4 @@
-import { Tool } from "ollama";
+import type { ToolDefinition } from "../providers/types.js";
 
 type PropertyTypes = {
   string: string;
@@ -18,7 +18,7 @@ type ToolArgs<P extends Properties, R extends keyof P> = {
 
 export type AgentContext = { agentId: string; signal: AbortSignal };
 
-export type AgentTool = Tool & {
+export type AgentTool = ToolDefinition & {
   exec: (args: Record<string, any>, context: AgentContext) => Promise<string>;
 };
 

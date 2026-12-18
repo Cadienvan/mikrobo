@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
-import { Message } from "ollama";
+import type { Message } from "./providers/types.js";
 import type { Pending } from "./approvals.js";
 import type { Question } from "./questions.js";
 import type { Effort, ModelConfig, Tier } from "./config.js";

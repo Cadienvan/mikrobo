@@ -1,5 +1,5 @@
 import { Conversation, current } from "../conversation.js";
-import { NUM_CTX } from "./constants.js";
+import { NUM_CTX } from "../providers/ollama.js";
 
 const CHARS_PER_TOKEN = 4;
 

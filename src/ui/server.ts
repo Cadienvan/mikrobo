@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { AddressInfo } from "node:net";
 import { Answer, answerApproval, pendingApprovals } from "../approvals.js";
-import { listCatalog, modelIssue } from "../agents/catalog.js";
+import { findModel, listCatalog, modelIssue, scanProviders } from "../agents/catalog.js";
 import { applyTier, getEffort, getModel, matchingTier, setModel } from "../agents/model.js";
 import { isActive, killSubAgent } from "../agents/registry.js";
 import { listSessions, readSession, sessionFile } from "../agents/sessions.js";
@@ -95,12 +95,12 @@ function openStream(res: http.ServerResponse, conversation: Conversation): void 
 
 async function readConfig() {
   const tiers = loadConfig().models;
-  const catalog = await listCatalog().catch(() => null);
+  const { models, problems } = await scanProviders();
   return {
     main: { model: getModel(), effort: getEffort() ?? null, tier: matchingTier(current()) },
     tiers: Object.fromEntries(TIERS.map((t) => [t, { model: tiers[t]?.model ?? null, effort: tiers[t]?.effort ?? null }])),
-    models: catalog ?? [],
-    ...(catalog ? {} : { warning: "Ollama is not responding: model list unavailable" }),
+    models,
+    ...(problems.length ? { warning: problems.map((p) => p.error).join("; ") } : {}),
   };
 }
 
@@ -119,10 +119,13 @@ async function writeConfig(body: any): Promise<string | null> {
   }
   if (model !== undefined && model !== null) {
     if (typeof model !== "string") return "invalid model";
-    const issue = modelIssue(await listCatalog(), model);
+    const catalog = await listCatalog();
+    const found = findModel(catalog, model);
+    if ("error" in found) return found.error;
+    const issue = modelIssue(catalog, found.ref);
     if (issue) return `model not usable (${issue})`;
-    if (target === "main") setModel(model);
-    else setTierConfig(target as Tier, { model });
+    if (target === "main") setModel(found.ref);
+    else setTierConfig(target as Tier, { model: found.ref });
   }
   if (effort !== undefined) {
     const error = applyEffort(effort ?? "default", target === "main" ? undefined : target);
