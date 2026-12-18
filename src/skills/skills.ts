@@ -147,8 +147,34 @@ function supportFiles(root: string): string[] {
 
 export const MAX_NAME_CHARS = 64;
 
-// Writes <root>/<name>/SKILL.md in the format the loader reads. It never replaces a skill: that is a decision for the user.
-export function createSkill(root: string, input: { name: string; description: string; instructions: string; argumentHint?: string }): string {
+export const MAX_SUPPORT_FILE_CHARS = 20_000;
+
+// A supporting file of a new skill (a script, a template): path relative to the skill folder, "/" as separator.
+export type SupportFile = { path: string; content: string };
+
+// Every path stays inside the skill folder, within the depth the loader lists, and leaves SKILL.md to createSkill.
+export function checkSupportFiles(files: SupportFile[]): SupportFile[] {
+  if (files.length > MAX_SUPPORT_FILES) throw new Error(`${files.length} supporting files: up to ${MAX_SUPPORT_FILES}`);
+  const seen = new Set<string>();
+  return files.map(({ path: raw, content }) => {
+    const relative = raw.trim();
+    const parts = relative.split("/");
+    if (!relative || parts.some((part) => !part || part === "." || part === ".." || /[\\\0]/.test(part))) {
+      throw new Error(`Invalid supporting file path "${raw}": relative to the skill folder, "/" between folders, no ".." (e.g. scripts/run.py)`);
+    }
+    if (parts.length > SUPPORT_DEPTH) throw new Error(`"${relative}" is ${parts.length} levels deep: up to ${SUPPORT_DEPTH}`);
+    if (relative.toLowerCase() === "skill.md") throw new Error("SKILL.md is written from the instructions: do not pass it as a supporting file");
+    const key = relative.toLowerCase();
+    if (seen.has(key)) throw new Error(`"${relative}" is given twice`);
+    seen.add(key);
+    if (content.length > MAX_SUPPORT_FILE_CHARS) throw new Error(`"${relative}" is ${content.length} characters: up to ${MAX_SUPPORT_FILE_CHARS}`);
+    return { path: relative, content };
+  });
+}
+
+// Writes <root>/<name>/SKILL.md in the format the loader reads, with its supporting files: all or nothing.
+// It never replaces a skill: that is a decision for the user.
+export function createSkill(root: string, input: { name: string; description: string; instructions: string; argumentHint?: string; files?: SupportFile[] }): string {
   const name = input.name.trim();
   const description = input.description.replace(/\s+/g, " ").trim();
   const instructions = input.instructions.trim();
@@ -157,12 +183,23 @@ export function createSkill(root: string, input: { name: string; description: st
   checkInstructions(instructions);
   const hint = flat(input.argumentHint ?? "");
   checkHint(hint);
+  const files = checkSupportFiles(input.files ?? []);
 
   const folder = path.join(root, name);
   if (fs.existsSync(folder)) throw new Error(`The skill "${name}" already exists in ${root}: pick another name`);
   fs.mkdirSync(folder, { recursive: true });
   const file = path.join(folder, "SKILL.md");
-  fs.writeFileSync(file, skillFile(name, description, instructions, hint ? { [HINT_KEY]: hint } : {}));
+  try {
+    fs.writeFileSync(file, skillFile(name, description, instructions, hint ? { [HINT_KEY]: hint } : {}));
+    for (const support of files) {
+      const target = path.join(folder, ...support.path.split("/"));
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, support.content);
+    }
+  } catch (error) {
+    fs.rmSync(folder, { recursive: true, force: true }); // the folder is new: no half-made skill is left
+    throw error;
+  }
   return file;
 }
 

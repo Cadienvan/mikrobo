@@ -18,6 +18,8 @@ const SYSTEM_PROMPT =
   "bash and run_code run in a sandbox. Only if a command fails with \"Operation not permitted\" because of it and the command is really needed, " +
   "retry it with unsandboxed true and a reason: the user is asked to approve that run. Never start unsandboxed. " +
   "Do what the task says, with the tools it names: if it asks to change something that exists, change it, do not make a new one. " +
+  "Make the tool calls the task takes, one after the other, until what it asks for exists: " +
+  "never deliver instructions for someone else to do what your tools can do. " +
   "If a decision you lack really changes your work, ask main with agent_send (to: \"main\", wait_reply true): main knows what the user asked. " +
   "Do not ask to confirm what the task already says.";
 

@@ -2,6 +2,7 @@ import * as fs from "node:fs/promises";
 import { isNetworkOn } from "#network.js";
 import { current } from "./conversation.js";
 import { requestApproval } from "#approvals.js";
+import type { SupportFile } from "./skills/skills.js";
 import { WORKSPACE, isInside, isUserFolder, resolvePath, resolveReal } from "#tools/files/paths.js";
 
 export type PermissionRequest = { agentId: string; signal: AbortSignal } & (
@@ -10,7 +11,7 @@ export type PermissionRequest = { agentId: string; signal: AbortSignal } & (
   | { action: "bash"; command: string }
   | { action: "unsandboxed"; command: string; reason: string }
   | { action: "web_fetch"; url: string; host: string }
-  | { action: "skill_create"; name: string; scope: "project" | "user"; description: string }
+  | { action: "skill_create"; name: string; scope: "project" | "user"; description: string; instructions?: string; files?: SupportFile[] }
   | { action: "skill_update"; name: string; scope: "project" | "user"; file: string; content: string }
   | { action: "skill_delete"; name: string; scope: "project" | "user"; folder: string }
   | { action: "mcp"; server: string; tool: string; args: Record<string, unknown> }
@@ -77,7 +78,12 @@ async function evaluate(request: PermissionRequest): Promise<Verdict> {
       return {
         ask: true,
         title: `create the ${request.scope} skill "${request.name}"`,
-        detail: `${request.description}\nSkills are instructions the model follows whenever it loads them.`,
+        detail: [
+          request.description,
+          "Skills are instructions the model follows whenever it loads them.",
+          ...(request.instructions !== undefined ? ["", "SKILL.md:", request.instructions] : []),
+          ...(request.files ?? []).flatMap((file) => ["", `${file.path}:`, file.content]),
+        ].join("\n"),
         allowAlways: false,
       };
     case "skill_update":

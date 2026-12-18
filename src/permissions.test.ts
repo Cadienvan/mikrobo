@@ -99,6 +99,18 @@ test("an \"always\" for bash or run_code does not cover leaving the sandbox", as
   assert.deepEqual(await escape, { allow: false, reason: "the user denied it" });
 });
 
+test("creating a skill shows the instructions and every supporting file the user approves", async () => {
+  const c = new Conversation("p-skill-files");
+  const asked = ask(c, {
+    action: "skill_create", name: "random", scope: "project", description: "Roll a die",
+    instructions: "Run python3 roll.py", files: [{ path: "roll.py", content: "print(4)" }],
+  });
+  const request = (await reply(c, "yes")) as { detail: string };
+  assert.match(request.detail, /SKILL\.md:\nRun python3 roll\.py/);
+  assert.match(request.detail, /roll\.py:\nprint\(4\)/);
+  assert.deepEqual(await asked, { allow: true });
+});
+
 test("creating a skill asks every time, and says which skill and where", async () => {
   const c = new Conversation("p-skill");
   const first = ask(c, { action: "skill_create", name: "notes", scope: "user", description: "write notes" });

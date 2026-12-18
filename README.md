@@ -93,7 +93,7 @@ Moving from an earlier version: `mv mikrobo.config.json ~/.mikrobo/config.json` 
 - `web_fetch`, approved per domain, public addresses only
 - `question`: the agent asks you something and waits (main only: a sub-agent's questions go to main, which answers from what you already said or asks you)
 - `todo_set`: a per-agent task list with a progress bar in the page
-- `skill_load`, `skill_create` (writes a `SKILL.md` in the right place after your approval), `skill_update` (changes one passage, the whole instructions or the description of an existing skill, after your approval), `skill_delete`, `sleep`
+- `skill_load`, `skill_create` (writes a `SKILL.md`, with any supporting files such as scripts, in the right place after your approval, which shows every file), `skill_update` (changes one passage, the whole instructions or the description of an existing skill, after your approval), `skill_delete`, `sleep`
 - Sub-agents: `agent_spawn`, `agent_send`, `agent_list`, `agent_reopen`, `agent_kill`, each on the model of the tier the main agent picks
 
 **Commands** (type `/help` in the page): `/model`, `/effort`, `/agents`, `/tabs`, `/session`, `/clear`, `/schedule`, `/context`, `/network`, `/skills`, `/mcp`, `/rules`, `/analytics`.

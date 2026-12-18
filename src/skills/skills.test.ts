@@ -13,6 +13,7 @@ import {
   MAX_DESCRIPTION_CHARS,
   MAX_SKILLS,
   MAX_SUPPORT_FILES,
+  MAX_SUPPORT_FILE_CHARS,
   TRUNCATED_MARK,
   userSkillsDir,
   listSkills,
@@ -208,6 +209,45 @@ test("createSkill refuses a bad name, a missing or long description, no or too l
   createSkill(root, ok);
   assert.throws(() => createSkill(root, { ...ok, instructions: "other" }), /already exists/);
   assert.equal(fs.readFileSync(path.join(root, "a-skill", "SKILL.md"), "utf-8").includes("other"), false, "an existing skill is not replaced");
+});
+
+test("createSkill writes supporting files next to SKILL.md, and skill_load lists them", () => {
+  const root = tempDir();
+  const script = "import random\nprint(random.randint(1, 6))\n";
+  createSkill(userSkillsDir(root), {
+    name: "random",
+    description: "Roll a die",
+    instructions: "Run python3 roll.py in the skill folder.",
+    files: [{ path: "roll.py", content: script }, { path: " lib/util.sh ", content: "echo hi" }],
+  });
+  const folder = path.join(userSkillsDir(root), "random");
+  assert.equal(fs.readFileSync(path.join(folder, "roll.py"), "utf-8"), script);
+  assert.equal(fs.readFileSync(path.join(folder, "lib", "util.sh"), "utf-8"), "echo hi");
+  assert.deepEqual(loadSkill(root, tempDir(), "random").support, ["lib/util.sh", "roll.py"]);
+});
+
+test("createSkill refuses supporting files outside the folder, too deep, too many, too long, doubled or named SKILL.md, and writes nothing", () => {
+  const root = path.join(tempDir(), "skills");
+  const ok = { name: "a-skill", description: "d", instructions: "i" };
+  const one = (p: string, content = "x") => ({ ...ok, files: [{ path: p, content }] });
+  for (const bad of ["", " ", "../up.py", "a/../../b", "/etc/passwd", "a//b", "./a", "a\\b", "a\0b"]) {
+    assert.throws(() => createSkill(root, one(bad)), /Invalid supporting file path/, JSON.stringify(bad));
+  }
+  assert.throws(() => createSkill(root, one("a/b/c/d.py")), /levels deep/);
+  assert.throws(() => createSkill(root, one("skill.MD")), /SKILL.md is written/);
+  assert.throws(() => createSkill(root, one("big.txt", "x".repeat(MAX_SUPPORT_FILE_CHARS + 1))), /characters/);
+  assert.throws(() => createSkill(root, { ...ok, files: [{ path: "a.py", content: "" }, { path: "A.py", content: "" }] }), /given twice/);
+  const many = Array.from({ length: MAX_SUPPORT_FILES + 1 }, (_, i) => ({ path: `f${i}.txt`, content: "" }));
+  assert.throws(() => createSkill(root, { ...ok, files: many }), /supporting files: up to/);
+  assert.equal(fs.existsSync(root), false, "nothing is written when a file is refused");
+});
+
+test("createSkill removes the new folder when a supporting file cannot be written", () => {
+  const root = path.join(tempDir(), "skills");
+  // "a" is written as a file, so "a/b.txt" cannot be: the whole skill goes away.
+  const files = [{ path: "a", content: "" }, { path: "a/b.txt", content: "" }];
+  assert.throws(() => createSkill(root, { name: "half", description: "d", instructions: "i", files }));
+  assert.equal(fs.existsSync(path.join(root, "half")), false);
 });
 
 test("planSkillUpdate changes one passage, keeps the rest and other frontmatter keys, and writes nothing until asked", () => {
