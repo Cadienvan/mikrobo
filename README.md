@@ -92,7 +92,7 @@ Moving from an earlier version: `mv mikrobo.config.json ~/.mikrobo/config.json` 
 - `question`: the agent asks you something and waits
 - `todo_set`: a per-agent task list with a progress bar in the page
 - `skill_load`, `sleep`
-- Sub-agents: `agent_spawn`, `agent_send`, `agent_list`, `agent_reopen`, `agent_kill`, each with its own model and tier; `models_list` shows what the providers can run
+- Sub-agents: `agent_spawn`, `agent_send`, `agent_list`, `agent_reopen`, `agent_kill`, each on the model of the tier the main agent picks
 
 **Commands** (type `/help` in the page): `/model`, `/effort`, `/agents`, `/tabs`, `/session`, `/schedule`, `/context`, `/network`, `/skills`, `/mcp`, `/rules`, `/analytics`.
 

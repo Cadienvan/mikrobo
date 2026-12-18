@@ -8,7 +8,7 @@ type PropertyTypes = {
   array: string[];
 };
 
-type Properties = Record<string, { type: keyof PropertyTypes; items?: { type: "string" }; description?: string }>;
+type Properties = Record<string, { type: keyof PropertyTypes; items?: { type: "string" }; enum?: readonly string[]; description?: string }>;
 
 type ToolArgs<P extends Properties, R extends keyof P> = {
   [K in R]: PropertyTypes[P[K]["type"]];

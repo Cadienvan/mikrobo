@@ -20,7 +20,6 @@ export function describeTool(name: string, a: Record<string, unknown>): string {
     case "agent_reopen": return `Reopen ${str(a.id)}`;
     case "agent_kill": return `Stop ${str(a.id)}`;
     case "agent_list": return "List agents";
-    case "models_list": return "List models";
     case "web_fetch": return `Web: ${clip(str(a.url), 90)}`;
     case "question": return `Question: ${clip(str(a.text), 90)}`;
     case "sleep": return `Sleep ${str(a.seconds)}s`;
@@ -36,7 +35,7 @@ export function toolKind(name: string): ToolKind {
   if (name === "read_file" || name === "list_files") return "read";
   if (name === "search_files") return "search";
   if (name === "web_fetch") return "web";
-  if (name.startsWith("agent_") || name === "models_list") return "agent";
+  if (name.startsWith("agent_")) return "agent";
   if (name === "question") return "question";
   return "other";
 }

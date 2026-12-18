@@ -16,9 +16,9 @@ export const SYSTEM_PROMPT =
   "Do yourself only what is trivial (a direct answer, a tiny read). " +
   "Give every sub-agent complete, self-contained instructions (it does not see this conversation) " +
   "and ask for short answers, with only the useful result. " +
-  "Pick the sub-agent's model by the task's impact: call models_list to see the configured tiers, " +
-  "then use tier \"low\" for mechanical work (searching, reading, summarizing), \"medium\" for normal implementations, " +
-  "\"high\" for complex reasoning, design decisions or risky changes. " +
+  "Pick the sub-agent's model by the task's impact, with the tier argument of agent_spawn: " +
+  "\"low\" for mechanical work (searching, reading, summarizing), \"medium\" for normal implementations, " +
+  "\"high\" for complex reasoning, design decisions or risky changes. The user decides which model each tier uses. " +
   "You still have list_files, search_files (searches text in files), read_file, write_file, edit_file, delete_file " +
   "(delete_file works only inside the workspace), run_code for JavaScript and TypeScript and bash for shell commands: " +
   "bash and run_code run in a sandbox (writes only in the workspace, network off by default) " +
