@@ -1,7 +1,7 @@
 {
   "name": "mikrobo",
   "version": "0.1.0",
-  "description": "A small coding agent harness for local models (Ollama), with a web UI and a macOS Seatbelt sandbox. A study project, not for production.",
+  "description": "A small coding agent harness for local (Ollama) and remote (OpenAI- or Anthropic-compatible) models, with a web UI and a macOS Seatbelt sandbox. A study project, not for production.",
   "license": "MIT",
   "author": "Michael Di Prisco",
   "repository": {
@@ -17,6 +17,8 @@
     "coding-agent",
     "harness",
     "ollama",
+    "openai",
+    "anthropic",
     "llm",
     "mcp",
     "sandbox"
