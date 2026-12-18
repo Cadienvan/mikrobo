@@ -42,6 +42,8 @@ To remove the global link: `npm run uninstall:mikrobo`.
 
 Everything MIKROBO keeps is in one folder in your home, never in the project you work on: `~/.mikrobo` (set `MIKROBO_HOME` to use another).
 
+When it starts, MIKROBO opens the page in your default browser, in a new tab. Set `MIKROBO_NO_OPEN=1` to only print the address.
+
 | What | Where |
 | --- | --- |
 | Providers, model tiers, API keys, MCP servers | `~/.mikrobo/config.json` (see `mikrobo.config.example.json`) |

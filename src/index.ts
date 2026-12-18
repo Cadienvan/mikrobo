@@ -17,6 +17,7 @@ import { startScheduler } from "./schedules/runner.js";
 import type { Outcome } from "./schedules/store.js";
 import { mcpTools } from "./mcp/default.js";
 import tools from './tools/index.js';
+import { openBrowser } from "./open-browser.js";
 import { startUi } from "./ui/server.js";
 import { USER_DIR, ensureUserDir } from "./user-dir.js";
 
@@ -150,6 +151,7 @@ async function main() {
   }
   console.log(`MIKROBO${medium ? ` (${medium})` : ""} running in: ${WORKSPACE}`);
   console.log(`Open in your browser: ${uiUrl}`);
+  openBrowser(uiUrl);
 }
 
 main();
