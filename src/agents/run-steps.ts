@@ -10,6 +10,7 @@ import { MAIN_AGENT_ID } from "./constants.js";
 import { systemPromptFor } from "../rules/context.js";
 import { setLastUsage } from "./usage.js";
 import { Stall, StepRecord, stallOf } from "./stall.js";
+import { isRepeating } from "./loops.js";
 import { getEffort, getModel } from "./model.js";
 import { safely } from "../analytics/store.js";
 import { WORKSPACE } from "#tools/files/paths.js";
@@ -17,7 +18,10 @@ import { WORKSPACE } from "#tools/files/paths.js";
 export const NO_MODEL = "No model is set up yet: choose one for the medium tier (the setup in the page, or /setup).";
 const MAX_STEPS = 25; // Guard against infinite loops (small models sometimes get stuck)
 const INTERRUPTED = "INTERRUPTED by the user";
-const STALLED: Record<Stall, string> = {
+const LOOP_NUDGE =
+  "Your reasoning was repeating itself and was cut. Do not reason about it again: use what is above, including any result a sub-agent has delivered, " +
+  "and either answer or call the next tool.";
+const STALLED: Record<"repeat" | "waiting", string> = {
   repeat: "NOT RUN: the same step was repeated several times, so the turn was stopped",
   waiting: "NOT RUN: waiting by polling is not needed. The turn ended; it starts again by itself when a sub-agent writes",
 };
@@ -62,6 +66,7 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
   let steps = 0;
   let finalText = "";
   const recent: StepRecord[] = []; // the steps of this turn
+  let nudged = false; // a reasoning loop is cut once; a second one ends the turn
 
   while (steps < MAX_STEPS && !signal.aborted) {
     steps++;
@@ -75,6 +80,9 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
     const reply: { content: string; thinking?: string; thinkingSignature?: string; toolCalls: ToolCall[] } = { content: "", toolCalls: [] };
     let inputTokens = 0;
     let outputTokens = 0;
+    const generation = new AbortController(); // cuts this one reply, not the turn
+    let looped = false;
+    let checkedAt = 0;
     emitThinking(agentId, true);
     try {
       const stream = target.provider.chat({
@@ -82,12 +90,17 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
         messages,
         tools: Object.values(tools).map(({ type, function: definition }) => ({ type, function: definition })),
         effort,
-        signal,
+        signal: AbortSignal.any([signal, generation.signal]),
       });
       for await (const chunk of stream) {
         if (chunk.type === "thinking") {
           reply.thinking = (reply.thinking ?? "") + chunk.text;
           publish({ type: "delta", conversation, agent: agentId, text: chunk.text, reasoning: true });
+          if (reply.thinking.length - checkedAt >= 400 && ((checkedAt = reply.thinking.length), isRepeating(reply.thinking))) {
+            looped = true;
+            generation.abort();
+            break;
+          }
         } else if (chunk.type === "thinking_signature") reply.thinkingSignature = chunk.signature;
         else if (chunk.type === "tool_call") reply.toolCalls.push(chunk.call);
         else if (chunk.type === "text") {
@@ -100,7 +113,7 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
         }
       }
     } catch (err) {
-      if (!signal.aborted) throw err;
+      if (!signal.aborted && !looped) throw err;
     } finally {
       conversation.partials.delete(agentId);
       if (reply.thinking) emit(agentId, "reasoning", reply.thinking);
@@ -113,6 +126,13 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
         emit(agentId, "assistant", reply.content);
       }
       break;
+    }
+
+    if (looped) {
+      if (nudged) return { finalText, hitLimit: false, stalled: "loop" };
+      nudged = true;
+      messages.push({ role: "user", content: LOOP_NUDGE }); // the looping reply itself stays out of the history
+      continue;
     }
 
     emitUsage(agentId, inputTokens, outputTokens);
@@ -139,7 +159,7 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
 
     recent.push({ text: reply.content, calls: reply.toolCalls });
     const stalled = stallOf(recent, isMain);
-    if (stalled) {
+    if (stalled === "repeat" || stalled === "waiting") {
       for (const call of reply.toolCalls) messages.push({ role: "tool", content: STALLED[stalled], toolCallId: call.id, name: call.name });
       return { finalText, hitLimit: false, stalled };
     }

@@ -1,5 +1,5 @@
 // A turn that goes round in circles: the same step again and again, or an agent that only waits by polling.
-export type Stall = "repeat" | "waiting";
+export type Stall = "repeat" | "waiting" | "loop"; // loop: the reasoning itself went round in circles
 export type StepRecord = { text: string; calls: { name: string; arguments: unknown }[] };
 
 export const REPEAT_LIMIT = 3; // identical steps in a row

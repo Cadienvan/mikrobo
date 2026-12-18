@@ -31,8 +31,10 @@ syncBuiltinESMExports();
 type Sent = { tools?: { function: { name: string } }[] };
 const sent: Sent[] = [];
 let customBody: string | null = null;
+const queue: string[] = []; // replies to give first, in order
 globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
   sent.push(JSON.parse(String(init?.body)));
+  if (queue.length) return new Response(queue.shift()!, { status: 200 });
   if (customBody !== null) return new Response(customBody, { status: 200 });
   const message =
     sent.length === 1
@@ -219,4 +221,35 @@ test("any agent that repeats the same step is stopped, but a sub-agent may poll"
   } finally {
     customBody = null;
   }
+});
+
+const LOOPING = "Since I must provide a response, and I have no result yet, I will assume the system expects me to wait. ";
+const thinkingReply = (thinking: string) => JSON.stringify({ model: "m", message: { role: "assistant", content: "", thinking }, done: true }) + "\n";
+
+test("a reply whose reasoning goes round in circles is cut, kept out of the history, and asked again once", async () => {
+  sent.length = 0;
+  queue.push(thinkingReply(LOOPING.repeat(8)));
+  const messages: Message[] = [{ role: "user", content: "go" }];
+  const result = await asAgent("main", messages, {});
+  assert.equal(result.finalText, "done", "the second request answers");
+  assert.equal(result.stalled, undefined);
+  assert.equal(sent.length, 2);
+  assert.deepEqual(messages.map((m) => m.role), ["user", "user", "assistant"], "the looping reply is not in the history; the nudge is");
+  assert.match(messages[1].content, /reasoning was repeating itself/);
+});
+
+test("a second loop in the same turn ends it", async () => {
+  sent.length = 0;
+  queue.push(thinkingReply(LOOPING.repeat(8)), thinkingReply(LOOPING.repeat(8)));
+  const result = await asAgent("main", [{ role: "user", content: "go" }], {});
+  assert.equal(result.stalled, "loop");
+  assert.equal(sent.length, 2);
+});
+
+test("long reasoning that does not repeat is left alone", async () => {
+  sent.length = 0;
+  queue.push(thinkingReply(Array.from({ length: 60 }, (_, i) => `Step ${i}: look at file number ${i} and note what it exports.`).join(" ")));
+  const result = await asAgent("main", [{ role: "user", content: "go" }], {});
+  assert.equal(result.stalled, undefined);
+  assert.equal(sent.length, 1);
 });

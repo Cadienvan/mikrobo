@@ -117,10 +117,11 @@ async function runLoop(conversation: Conversation): Promise<void> {
             conversation.messages.push(...(await readAgentMessages(conversation)));
           },
         });
-        ended = [turn.signal.aborted ? "stopped" : hitLimit || stalled === "repeat" ? "limit" : "ok", finalText];
+        ended = [turn.signal.aborted ? "stopped" : hitLimit || stalled === "repeat" || stalled === "loop" ? "limit" : "ok", finalText];
         if (turn.signal.aborted) emit(MAIN_AGENT_ID, "command", "Turn stopped.");
         if (hitLimit) emit(MAIN_AGENT_ID, "command", "Reached the maximum number of consecutive steps.");
         if (stalled === "waiting") emit(MAIN_AGENT_ID, "command", "Waiting for the sub-agents: the turn ended and starts again when one answers.");
+        if (stalled === "loop") emit(MAIN_AGENT_ID, "command", "The model's reasoning kept going round in circles: the turn was stopped. Write again to continue.");
         if (stalled === "repeat") emit(MAIN_AGENT_ID, "command", "The model kept repeating the same step: the turn was stopped. Write again to continue.");
       } catch (err: any) {
         ended = ["error", err.message];

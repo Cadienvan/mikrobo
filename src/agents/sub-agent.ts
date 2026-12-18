@@ -51,7 +51,7 @@ export async function runSubAgent(info: SubAgentInfo): Promise<void> {
       });
       if (signal.aborted) return;
       if (hitLimit || stalled) {
-        const reason = stalled ? "Repeated the same step without delivering a result" : "Step limit reached without delivering a result";
+        const reason = stalled ? "Repeated itself without delivering a result" : "Step limit reached without delivering a result";
         return await close(info, "error", "error", reason, reason);
       }
 
