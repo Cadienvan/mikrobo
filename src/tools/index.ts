@@ -5,6 +5,7 @@ import git from './git/index.js';
 import { AgentTool } from './models.js';
 import question from './question/index.js';
 import runCode from './run-code/index.js';
+import sessions from './sessions/index.js';
 import skill from './skill/index.js';
 import skillCreate from './skill/create.js';
 import skillDelete from './skill/delete.js';
@@ -29,4 +30,5 @@ export default {
   question,
   web_fetch: webFetch,
   ...agents,
+  ...sessions,
 } as Record<string, AgentTool>;

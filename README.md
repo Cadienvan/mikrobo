@@ -96,6 +96,7 @@ Moving from an earlier version: `mv mikrobo.config.json ~/.mikrobo/config.json` 
 - `todo_set`: a per-agent task list with a progress bar in the page
 - `skill_load`, `skill_create` (writes a `SKILL.md`, with any supporting files such as scripts, in the right place after your approval, which shows every file), `skill_update` (changes one passage, the whole instructions or the description of an existing skill, after your approval), `skill_delete`, `skill_list` (lists the skills that exist now, with scope and folder, e.g. before deleting several), `sleep`
 - Sub-agents: `agent_spawn`, `agent_send`, `agent_list`, `agent_reopen`, `agent_kill`, each on the model of the tier the main agent picks
+- Other tabs: `session_list` and `session_send` let the main agents of two open tabs write to each other. A message is data, not a request from the user; either side closes the exchange with `end`, an exchange stops after 6 messages until the user writes again in one of the two tabs, and a tab running a schedule neither sends nor receives
 
 **Commands** (type `/help` in the page): `/model`, `/effort`, `/agents`, `/tabs`, `/session`, `/clear`, `/schedule`, `/context`, `/network`, `/skills`, `/mcp`, `/rules`, `/analytics`.
 

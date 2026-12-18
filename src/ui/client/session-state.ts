@@ -72,7 +72,7 @@ export function initialState(): SessionState {
   };
 }
 
-const MESSAGE_TYPES: Record<string, string> = { question: " · question", result: " · final result", error: " · error", reopen: " · new work" };
+const MESSAGE_TYPES: Record<string, string> = { question: " · question", result: " · final result", error: " · error", reopen: " · new work", end: " · end" };
 
 // One mutable working copy per batch: every collection touched is copied first, so earlier states stay intact.
 class Draft {
@@ -244,7 +244,8 @@ class Draft {
       return;
     }
     if (e.kind === "message") {
-      const label = `${e.agent} → ${e.to}${MESSAGE_TYPES[String(data.type)] ?? ""}`;
+      const from = typeof data.from === "string" ? data.from : e.agent; // another session writing to this tab's main
+      const label = `${from} → ${e.to}${MESSAGE_TYPES[String(data.type)] ?? ""}`;
       this.push(owner, { kind: "message-note", label, text: e.text });
       const peer = e.to === MAIN ? MAIN : e.to && this.s.agents[e.to] ? e.to : null;
       if (peer && peer !== owner) this.push(peer, { kind: "message-note", label, text: e.text });

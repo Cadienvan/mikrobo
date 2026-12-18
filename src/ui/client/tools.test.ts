@@ -21,6 +21,9 @@ test("describeTool labels", () => {
     ["agent_reopen", { id: "a1" }, "Reopen a1"],
     ["agent_kill", { id: "a1" }, "Stop a1"],
     ["agent_list", {}, "List agents"],
+    ["session_send", { to: "b2" }, "Message → session b2"],
+    ["session_send", { to: "b2", end: true }, "Message → session b2 (end)"],
+    ["session_list", {}, "List sessions"],
     ["skill_create", { name: "notes" }, "Create skill notes"],
     ["skill_update", { name: "notes" }, "Update skill notes"],
     ["skill_delete", { name: "notes" }, "Delete skill notes"],
@@ -35,7 +38,7 @@ test("describeTool labels", () => {
 });
 
 test("toolKind", () => {
-  assert.deepEqual(["bash", "run_code", "edit_file", "web_fetch", "agent_spawn", "foo"].map(toolKind), ["terminal", "terminal", "edit", "web", "agent", "other"]);
+  assert.deepEqual(["bash", "run_code", "edit_file", "web_fetch", "agent_spawn", "session_send", "foo"].map(toolKind), ["terminal", "terminal", "edit", "web", "agent", "agent", "other"]);
 });
 
 test("bashExit reads the first line of a sandbox result", () => {

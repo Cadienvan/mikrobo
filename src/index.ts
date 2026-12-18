@@ -8,6 +8,7 @@ import { effective } from "./agents/model.js";
 import { MAIN_AGENT_ID, POLL_INTERVAL_MS } from "./agents/constants.js";
 import { toConversationMessage } from "./agents/mailbox.js";
 import { drainMainInbox } from "./agents/registry.js";
+import { resetExchanges } from "./agents/peers.js";
 import { Conversation, SYSTEM_PROMPT, runIn } from "./conversation.js";
 import { withMentions } from "./mentions.js";
 import { loadConfig } from "./config.js";
@@ -95,6 +96,7 @@ async function runLoop(conversation: Conversation): Promise<void> {
           continue;
         }
         noteInput(conversation);
+        resetExchanges(conversation.tabId); // the user is back: exchanges with other sessions start over
         conversation.messages.push(...conversation.notes.splice(0));
         if (!conversation.title) conversation.setTitleFrom(input);
         conversation.messages.push({ role: "user", content: asSkill ?? withMentions(input, WORKSPACE) });

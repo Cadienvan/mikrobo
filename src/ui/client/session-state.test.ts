@@ -94,6 +94,18 @@ test("a message lands in both logs with its type suffix", () => {
   assert.equal(inAgent.text, "done it");
 });
 
+test("a message between sessions shows once in main, labelled with the other session", () => {
+  const s = run(
+    ev("main", "message", "tests green?", { to: "session b2", data: { type: "message" } }),
+    ev("main", "message", "yes", { to: "main", data: { type: "end", from: "session b2" } }),
+  );
+  assert.deepEqual(
+    s.main.map((i) => i.kind === "message-note" && [i.label, i.text]),
+    [["main → session b2", "tests green?"], ["session b2 → main · end", "yes"]],
+  );
+  assert.deepEqual(s.agentOrder, []);
+});
+
 test("an answer becomes a question/answer pair with its via", () => {
   const s = run(ev("a1", "answer", "yes", { data: { question: "Proceed?", via: "auto" } }));
   assert.deepEqual(
