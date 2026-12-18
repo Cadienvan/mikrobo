@@ -1,4 +1,5 @@
 import { Conversation, ScheduledRun, conversations, runIn } from "../conversation.js";
+import { effective } from "../agents/model.js";
 import { closeConversation, openConversation } from "../lifecycle.js";
 import { WORKSPACE } from "../tools/files/paths.js";
 import { pushWebInput } from "../ui/inbox.js";
@@ -56,7 +57,7 @@ async function settle(run: LiveRun): Promise<void> {
   if (!conversation || !state || conversation.scheduled !== state) return;
   conversation.scheduled = undefined;
   if (!state.autoDestroy || conversation.closed) return;
-  if (conversations.size === 1) openTab({ model: conversation.model, effort: conversation.effort, tier: conversation.chosenTier });
+  if (conversations.size === 1) openTab({ ...effective(conversation), tier: conversation.chosenTier });
   closeConversation(conversation);
 }
 

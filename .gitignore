@@ -1,5 +1,3 @@
 node_modules
 dist
-data
-mikrobo.config.json
 .claude/plans

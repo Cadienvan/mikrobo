@@ -4,6 +4,7 @@ import { canonicalRef, listCatalog, modelIssue } from "./agents/catalog.js";
 import { MAIN_AGENT_ID } from "./agents/constants.js";
 import { killSubAgent } from "./agents/registry.js";
 import { SavedSession, newSession } from "./agents/sessions.js";
+import { applyTier } from "./agents/model.js";
 import { ModelConfig } from "./config.js";
 import { Conversation, conversations, currentIfAny, runIn } from "./conversation.js";
 import { publish, stateChanged } from "./hub.js";
@@ -30,8 +31,11 @@ export async function resumableConfig(saved: SavedSession): Promise<{ config?: M
 export function openConversation(sessionId?: string, history: Message[] = [], config?: ModelConfig): Conversation {
   const conversation = new Conversation(sessionId ?? newSession());
   const opener = currentIfAny();
-  if (config ?? opener) conversation.setConfig((config ?? opener)!);
-  if (!config) conversation.chosenTier = opener?.chosenTier;
+  if (config) conversation.setConfig(config);
+  else if (opener?.model) {
+    conversation.setConfig(opener);
+    conversation.chosenTier = opener.chosenTier;
+  } else applyTier("medium", conversation); // a tab with nothing to inherit starts on the medium tier
   conversation.messages.push(...history);
   const firstUser = history.find((m) => m.role === "user");
   if (firstUser) conversation.setTitleFrom(firstUser.content);

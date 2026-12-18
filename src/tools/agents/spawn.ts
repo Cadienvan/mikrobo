@@ -3,7 +3,7 @@ import { initMailboxes } from "#agents/mailbox.js";
 import { getModel } from "#agents/model.js";
 import { registerSubAgent } from "#agents/registry.js";
 import { runSubAgent } from "#agents/sub-agent.js";
-import { Effort, TIERS, Tier, loadConfig } from "#config.js";
+import { Effort, TIERS, Tier, loadConfig, tierPreset } from "#config.js";
 import { defineTool } from "#tools/models.js";
 
 // Models fill an optional argument with a placeholder instead of leaving it out: these mean "the current model".
@@ -19,7 +19,7 @@ async function resolveModel(tier?: string, model?: string): Promise<Resolved> {
   const catalog = await listCatalog();
 
   if (tier && !TIERS.includes(tier as Tier)) return { error: `Unknown tier: ${tier}. Values: ${TIERS.join(", ")}` };
-  const configured = tier ? loadConfig().models[tier as Tier] : undefined;
+  const configured = tier ? tierPreset(loadConfig().models, tier as Tier) : undefined;
 
   if (model) {
     const found = findModel(catalog, model);

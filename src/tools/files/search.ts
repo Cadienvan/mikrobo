@@ -2,7 +2,8 @@ import { execFile } from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { defineTool } from "#tools/models.js";
-import { WORKSPACE, resolvePath } from "./paths.js";
+import { WORKSPACE, assertNotUserFolder, isInside, resolvePath, resolveReal } from "./paths.js";
+import { USER_DIR } from "../../user-dir.js";
 import { withRules } from "../../rules/context.js";
 import { RULES_TOOL_NOTE } from "../../rules/rules.js";
 
@@ -61,6 +62,7 @@ export default defineTool({
   exec: async ({ pattern, path: target = ".", glob, ignore_case = false }, { agentId, signal }) => {
     if (!pattern) throw new Error("Put the text to search for in pattern");
     const root = resolvePath(target);
+    await assertNotUserFolder(root);
     const stats = await fs.stat(root).catch(() => {
       throw new Error(`"${target}" does not exist`);
     });
@@ -69,7 +71,10 @@ export default defineTool({
     if (code > 1) throw new Error(stderr.trim() || "Search failed");
 
     const folder = path.relative(WORKSPACE, cwd);
-    const lines = stdout.split("\n").filter(Boolean).map((line) => (folder ? `${folder}/` : "") + line.replace(/^\.\//, ""));
+    // A search from a folder that contains MIKROBO's own folder (the home, say) must not report what is in there.
+    const userRoot = await resolveReal(USER_DIR, true);
+    const outside = (line: string) => !isInside(userRoot, path.resolve(cwd, line.slice(0, Math.max(line.indexOf(":"), 0))));
+    const lines = stdout.split("\n").filter(Boolean).filter(outside).map((line) => (folder ? `${folder}/` : "") + line.replace(/^\.\//, ""));
     if (!lines.length) return withRules(agentId, root, "No results");
     const shown = lines.slice(0, MAX_MATCHES).map((line) => (line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS)}…` : line));
     const result = lines.length > MAX_MATCHES ? `${shown.join("\n")}\n[first ${MAX_MATCHES} results of ${lines.length}: narrow pattern, path or glob]` : shown.join("\n");

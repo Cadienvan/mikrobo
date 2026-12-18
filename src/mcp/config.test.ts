@@ -13,57 +13,57 @@ const put = (file: string, content: unknown): string => {
   fs.writeFileSync(file, typeof content === "string" ? content : JSON.stringify(content));
   return file;
 };
-const setup = (install?: unknown, project?: unknown) => {
+const setup = (user?: unknown, project?: unknown) => {
   const root = tempDir();
   const ws = tempDir();
-  const installFile = path.join(root, "mikrobo.config.json");
-  if (install !== undefined) put(installFile, install);
+  const userFile = path.join(root, "mikrobo.config.json");
+  if (user !== undefined) put(userFile, user);
   if (project !== undefined) put(projectMcpFile(ws), project);
-  return { installFile, ws };
+  return { userFile, ws };
 };
 const names = (scan: { servers: { name: string }[] }) => scan.servers.map((s) => s.name);
 
 test("no file: no servers and no problems", () => {
-  const { installFile, ws } = setup();
-  assert.deepEqual(loadMcpConfig(installFile, ws), { servers: [], problems: [] });
+  const { userFile, ws } = setup();
+  assert.deepEqual(loadMcpConfig(userFile, ws), { servers: [], problems: [] });
 });
 
 test("a valid entry: defaults for args and env, command trimmed", () => {
-  const { installFile, ws } = setup({ mcpServers: { files: { command: "  npx  " } } });
-  const scan = loadMcpConfig(installFile, ws);
-  assert.deepEqual(scan.servers, [{ name: "files", source: "installation", command: "npx", args: [], env: {} }]);
+  const { userFile, ws } = setup({ mcpServers: { files: { command: "  npx  " } } });
+  const scan = loadMcpConfig(userFile, ws);
+  assert.deepEqual(scan.servers, [{ name: "files", source: "user", command: "npx", args: [], env: {} }]);
   assert.deepEqual(scan.problems, []);
 });
 
 test("args and env are read; type stdio is allowed", () => {
-  const { installFile, ws } = setup(undefined, { mcpServers: { s: { type: "stdio", command: "x", args: ["-y", "pkg"], env: { K: "v" } } } });
-  const [server] = loadMcpConfig(installFile, ws).servers;
+  const { userFile, ws } = setup(undefined, { mcpServers: { s: { type: "stdio", command: "x", args: ["-y", "pkg"], env: { K: "v" } } } });
+  const [server] = loadMcpConfig(userFile, ws).servers;
   assert.deepEqual([server.source, server.args, server.env], ["project", ["-y", "pkg"], { K: "v" }]);
 });
 
-test("install and project merge: the project wins by name, the rest stays", () => {
-  const { installFile, ws } = setup(
-    { mcpServers: { a: { command: "from-install" }, b: { command: "install-only" } } },
+test("user and project merge: the project wins by name, the rest stays", () => {
+  const { userFile, ws } = setup(
+    { mcpServers: { a: { command: "from-user" }, b: { command: "user-only" } } },
     { mcpServers: { a: { command: "from-project" }, c: { command: "project-only" } } },
   );
-  const scan = loadMcpConfig(installFile, ws);
+  const scan = loadMcpConfig(userFile, ws);
   assert.deepEqual(scan.servers.map((s) => [s.name, s.command, s.source]), [
     ["a", "from-project", "project"],
-    ["b", "install-only", "installation"],
+    ["b", "user-only", "user"],
     ["c", "project-only", "project"],
   ]);
 });
 
-test("an invalid project entry shadows the install entry with the same name", () => {
-  const { installFile, ws } = setup({ mcpServers: { a: { command: "x" }, b: { command: "y" } } }, { mcpServers: { a: { command: 5 } } });
-  const scan = loadMcpConfig(installFile, ws);
+test("an invalid project entry shadows the user entry with the same name", () => {
+  const { userFile, ws } = setup({ mcpServers: { a: { command: "x" }, b: { command: "y" } } }, { mcpServers: { a: { command: 5 } } });
+  const scan = loadMcpConfig(userFile, ws);
   assert.deepEqual(names(scan), ["b"]);
   assert.equal(scan.problems.length, 1);
   assert.match(scan.problems[0], /\.mikrobo\/mcp\.json, server "a": missing command/);
 });
 
 test("validation errors are per entry and do not stop the others", () => {
-  const { installFile, ws } = setup({
+  const { userFile, ws } = setup({
     mcpServers: {
       ok: { command: "x" },
       noCommand: {},
@@ -77,7 +77,7 @@ test("validation errors are per entry and do not stop the others", () => {
       notObject: "x",
     },
   });
-  const scan = loadMcpConfig(installFile, ws);
+  const scan = loadMcpConfig(userFile, ws);
   assert.deepEqual(names(scan), ["ok"]);
   const text = scan.problems.join("\n");
   for (const fragment of ["missing command", "args must be", "env must be", "are not supported", 'transport "http" not supported', "must be an object"]) {
@@ -87,7 +87,7 @@ test("validation errors are per entry and do not stop the others", () => {
 });
 
 test("invalid names: __, spaces, empty, too long; single - and _ allowed", () => {
-  const { installFile, ws } = setup({
+  const { userFile, ws } = setup({
     mcpServers: {
       "a__b": { command: "x" },
       "a b": { command: "x" },
@@ -98,15 +98,15 @@ test("invalid names: __, spaces, empty, too long; single - and _ allowed", () =>
       [`${"n".repeat(MAX_SERVER_NAME)}`]: { command: "x" },
     },
   });
-  const scan = loadMcpConfig(installFile, ws);
+  const scan = loadMcpConfig(userFile, ws);
   assert.deepEqual(names(scan), ["my-server_2", "n".repeat(MAX_SERVER_NAME)].sort((a, b) => a.localeCompare(b)));
   assert.equal(scan.problems.length, 5);
   assert.ok(scan.problems.every((p) => p.includes("invalid name")));
 });
 
 test("invalid or unreadable JSON: one problem per file, no exception", () => {
-  const { installFile, ws } = setup("{ not json", "[1,2");
-  const scan = loadMcpConfig(installFile, ws);
+  const { userFile, ws } = setup("{ not json", "[1,2");
+  const scan = loadMcpConfig(userFile, ws);
   assert.deepEqual(scan.servers, []);
   assert.equal(scan.problems.length, 2);
   assert.match(scan.problems[0], /mikrobo\.config\.json: not valid JSON/);
@@ -114,7 +114,7 @@ test("invalid or unreadable JSON: one problem per file, no exception", () => {
 
   const dir = setup();
   fs.mkdirSync(projectMcpFile(dir.ws), { recursive: true }); // a directory instead of the file
-  assert.match(loadMcpConfig(dir.installFile, dir.ws).problems[0], /unreadable file/);
+  assert.match(loadMcpConfig(dir.userFile, dir.ws).problems[0], /unreadable file/);
 });
 
 test("mcpServers that is not an object, or a file of another shape, gives a problem or nothing", () => {
@@ -123,15 +123,15 @@ test("mcpServers that is not an object, or a file of another shape, gives a prob
 });
 
 test("env values never appear in problems", () => {
-  const { installFile, ws } = setup({ mcpServers: { s: { command: "x", env: { TOKEN: "SECRET-123", N: 5 } }, t: { command: 7, env: { TOKEN: "SECRET-123" } } } });
-  const scan = loadMcpConfig(installFile, ws);
+  const { userFile, ws } = setup({ mcpServers: { s: { command: "x", env: { TOKEN: "SECRET-123", N: 5 } }, t: { command: 7, env: { TOKEN: "SECRET-123" } } } });
+  const scan = loadMcpConfig(userFile, ws);
   assert.ok(scan.problems.length >= 2);
   assert.ok(!scan.problems.join("\n").includes("SECRET-123"));
 });
 
 test("servers are ordered by name", () => {
-  const { installFile, ws } = setup({ mcpServers: { zeta: { command: "x" }, alfa: { command: "x" }, Mu: { command: "x" } } });
-  assert.deepEqual(names(loadMcpConfig(installFile, ws)), ["alfa", "Mu", "zeta"]);
+  const { userFile, ws } = setup({ mcpServers: { zeta: { command: "x" }, alfa: { command: "x" }, Mu: { command: "x" } } });
+  assert.deepEqual(names(loadMcpConfig(userFile, ws)), ["alfa", "Mu", "zeta"]);
 });
 
 test("loadConfig keeps mcpServers and the old tier format still works", () => {

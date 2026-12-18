@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { randomUUID } from "node:crypto";
 import { current } from "../conversation.js";
 import { emit } from "./activity.js";
-import { DATA_DIR } from "./constants.js";
+import { DATA_DIR } from "../user-dir.js";
 
 export type MailboxDirection = "to-sub" | "to-main";
 

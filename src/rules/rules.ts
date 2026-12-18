@@ -83,12 +83,12 @@ export function ruleFileIn(dir: string, label: string): RuleFile | null {
   return null;
 }
 
-// Installation, then project. If they coincide, only once.
-export function baseRules(installRoot: string, workspace: string): RuleFile[] {
-  const install = realExisting(installRoot);
+// User, then project. If they coincide, only once.
+export function baseRules(userRoot: string, workspace: string): RuleFile[] {
+  const user = realExisting(userRoot);
   const project = realExisting(workspace);
-  const files = [ruleFileIn(install, "installation")];
-  if (install !== project) files.push(ruleFileIn(project, "project"));
+  const files = [ruleFileIn(user, "user")];
+  if (user !== project) files.push(ruleFileIn(project, "project"));
   return files.filter((f): f is RuleFile => f !== null);
 }
 
@@ -131,7 +131,7 @@ export const RULES_TOOL_NOTE = "Folder rules (MIKROBO.md) found along the path a
 export const LAYER_NOTE =
   "A file tool's result may start with a [rules: …] block: those are that folder's rules, and they apply like the ones above.";
 
-// Installation and project rules are part of the system prompt, renewed at every loop step.
+// User and project rules are part of the system prompt, renewed at every loop step.
 export function composeSystemPrompt(base: string, files: RuleFile[], skills = ""): string {
   const rules = renderRules(files);
   return [base, LAYER_NOTE, ...(rules ? [`# User rules\n${rules}`] : []), ...(skills ? [skills] : [])].join("\n\n");
@@ -139,7 +139,7 @@ export function composeSystemPrompt(base: string, files: RuleFile[], skills = ""
 
 export type ApplyRules = {
   workspace: string;
-  installRoot: string;
+  userRoot: string;
   seen: Set<string>; // rules already shown to this agent: each agent has its own history, hence its own set
   target: string;
   text: string;
@@ -147,12 +147,12 @@ export type ApplyRules = {
 
 // Prepend to a tool result the subfolder rules this agent has not seen yet.
 // Never an error: if the rules cannot be read, the result stays as is. A file already shown is not shown again if it changes.
-export function applyRules({ workspace, installRoot, seen, target, text }: ApplyRules): string {
+export function applyRules({ workspace, userRoot, seen, target, text }: ApplyRules): string {
   try {
     const fresh = ancestorRules(workspace, target).filter((f) => !seen.has(f.path));
     if (!fresh.length) return text;
-    // If the installation is inside the workspace its file is already in the prompt: do not repeat it.
-    const inPrompt = new Set(baseRules(installRoot, workspace).map((f) => f.path));
+    // If the user folder is inside the workspace its file is already in the prompt: do not repeat it.
+    const inPrompt = new Set(baseRules(userRoot, workspace).map((f) => f.path));
     const shown = fresh.filter((f) => !inPrompt.has(f.path));
     for (const f of fresh) seen.add(f.path);
     return shown.length ? `${renderRules(shown)}\n\n${text}` : text;

@@ -19,8 +19,8 @@ test("composeSystemPrompt: without rules the prompt and the folder-rules note re
   assert.ok(!out.includes("User rules"));
 });
 
-test("composeSystemPrompt: with rules, at the end, installation before project", () => {
-  const out = composeSystemPrompt("BASE", [rule("installation", "ONE"), rule("project", "TWO")]);
+test("composeSystemPrompt: with rules, at the end, user before project", () => {
+  const out = composeSystemPrompt("BASE", [rule("user", "ONE"), rule("project", "TWO")]);
   assert.ok(out.startsWith(`BASE\n\n${LAYER_NOTE}\n\n# User rules\n${CONFLICT_NOTE}`));
   assert.ok(out.indexOf("ONE") < out.indexOf("TWO"));
 });
@@ -29,7 +29,7 @@ test("applyRules: the first time it prepends the rules, the second it returns th
   const ws = tempDir();
   put(path.join(ws, "src", "MIKROBO.md"), "src rule");
   const seen = new Set<string>();
-  const args = { workspace: ws, installRoot: tempDir(), seen, target: path.join(ws, "src", "x.ts"), text: "CONTENT" };
+  const args = { workspace: ws, userRoot: tempDir(), seen, target: path.join(ws, "src", "x.ts"), text: "CONTENT" };
 
   const first = applyRules(args);
   assert.ok(first.startsWith(CONFLICT_NOTE) && first.includes("[rules: src/MIKROBO.md]\nsrc rule"));
@@ -40,7 +40,7 @@ test("applyRules: the first time it prepends the rules, the second it returns th
 test("applyRules: each set is independent, so another agent sees them again", () => {
   const ws = tempDir();
   put(path.join(ws, "src", "MIKROBO.md"), "src rule");
-  const make = (seen: Set<string>) => ({ workspace: ws, installRoot: tempDir(), seen, target: path.join(ws, "src", "x.ts"), text: "T" });
+  const make = (seen: Set<string>) => ({ workspace: ws, userRoot: tempDir(), seen, target: path.join(ws, "src", "x.ts"), text: "T" });
   assert.notEqual(applyRules(make(new Set())), "T");
   assert.notEqual(applyRules(make(new Set())), "T");
 });
@@ -50,7 +50,7 @@ test("applyRules: an inner folder adds only what is missing", () => {
   put(path.join(ws, "src", "MIKROBO.md"), "OUTER");
   put(path.join(ws, "src", "a", "MIKROBO.md"), "INNER");
   const seen = new Set<string>();
-  const base = { workspace: ws, installRoot: tempDir(), seen };
+  const base = { workspace: ws, userRoot: tempDir(), seen };
   applyRules({ ...base, target: path.join(ws, "src", "x.ts"), text: "T" });
   const out = applyRules({ ...base, target: path.join(ws, "src", "a", "y.ts"), text: "T" });
   assert.ok(out.includes("INNER") && !out.includes("OUTER"));
@@ -59,24 +59,24 @@ test("applyRules: an inner folder adds only what is missing", () => {
 test("applyRules: no rules or outside the workspace, text unchanged and set untouched", () => {
   const ws = tempDir();
   const seen = new Set<string>();
-  assert.equal(applyRules({ workspace: ws, installRoot: tempDir(), seen, target: path.join(ws, "x.ts"), text: "T" }), "T");
-  assert.equal(applyRules({ workspace: ws, installRoot: tempDir(), seen, target: "/etc/passwd", text: "T" }), "T");
+  assert.equal(applyRules({ workspace: ws, userRoot: tempDir(), seen, target: path.join(ws, "x.ts"), text: "T" }), "T");
+  assert.equal(applyRules({ workspace: ws, userRoot: tempDir(), seen, target: "/etc/passwd", text: "T" }), "T");
   assert.equal(seen.size, 0);
 });
 
-test("applyRules: the installation file inside the workspace is not repeated, but counts as seen", () => {
+test("applyRules: the user file inside the workspace is not repeated, but counts as seen", () => {
   const ws = tempDir();
-  const installRoot = path.join(ws, "tools", "mikrobo");
-  const installFile = put(path.join(installRoot, "MIKROBO.md"), "installation");
+  const userRoot = path.join(ws, "tools", "mikrobo");
+  const userFile = put(path.join(userRoot, "MIKROBO.md"), "user");
   const seen = new Set<string>();
-  const out = applyRules({ workspace: ws, installRoot, seen, target: path.join(installRoot, "x.ts"), text: "T" });
+  const out = applyRules({ workspace: ws, userRoot, seen, target: path.join(userRoot, "x.ts"), text: "T" });
   assert.equal(out, "T");
-  assert.ok(seen.has(installFile));
+  assert.ok(seen.has(userFile));
 });
 
 test("applyRules: an internal error does not break the tool", () => {
   const seen = { has: () => { throw new Error("broken"); } } as unknown as Set<string>;
   const ws = tempDir();
   put(path.join(ws, "src", "MIKROBO.md"), "r");
-  assert.equal(applyRules({ workspace: ws, installRoot: ws, seen, target: path.join(ws, "src", "x.ts"), text: "T" }), "T");
+  assert.equal(applyRules({ workspace: ws, userRoot: ws, seen, target: path.join(ws, "src", "x.ts"), text: "T" }), "T");
 });

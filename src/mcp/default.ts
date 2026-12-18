@@ -1,4 +1,4 @@
-import { CONFIG_FILE } from "../config.js";
+import { CONFIG_FILE } from "../user-dir.js";
 import { current } from "../conversation.js";
 import type { AgentTool } from "../tools/models.js";
 import { WORKSPACE } from "../tools/files/paths.js";

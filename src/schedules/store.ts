@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { DATA_DIR } from "../agents/constants.js";
+import { DATA_DIR } from "../user-dir.js";
 import type { Effort, Tier } from "../config.js";
 import { nextRun, parseCadence } from "./cadence.js";
 

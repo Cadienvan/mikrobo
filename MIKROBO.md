@@ -4,18 +4,18 @@
 - Everything in English: code, comments, user-facing messages, command names, tool descriptions, tests, docs.
 
 ## Build and tests
-- `npm run build`, then `npm test` (builds and runs `node --test "dist/**/*.test.js"`). Tests live next to the code (`*.test.ts`), with `node:test` and `assert/strict`.
+- `npm run build`, then `npm test` (builds and runs `node --test --import ./dist/test-home.js "dist/**/*.test.js"`). Tests live next to the code (`*.test.ts`), with `node:test` and `assert/strict`.
 - Commit and push only on a green suite: chain with `&&`, never with `;`.
 - To find out whether the tests are sensitive, inject targeted faults with a script (sed, build, test, restore) instead of trusting intuition. A surviving mutant is either a missing test or dead code: add the test or remove the code.
 - A real check beats a hypothesis: if a test contradicts what you thought, fix the hypothesis, not the test.
 
 ## Inside tests
-- Never write to `data/` (it is the real folder). Wherever `emit` or `requestApproval` runs, replace `fs.appendFileSync` with a no-op and call `syncBuiltinESMExports()` (example: `src/agents/run-steps.test.ts`). Do not use `registerSubAgent` without this.
+- Never touch the real user folder (`~/.mikrobo`: config with API keys, sessions, analytics). `npm test` preloads `src/test-home.ts`, which points `MIKROBO_HOME` at a temporary folder; a test that runs without it sets `MIKROBO_HOME` itself before importing anything that reads `user-dir.ts`. Wherever `emit` or `requestApproval` runs, replace `fs.appendFileSync` with a no-op and call `syncBuiltinESMExports()` (example: `src/agents/run-steps.test.ts`). Do not use `registerSubAgent` without this.
 - `WORKSPACE` is fixed when `tools/files/paths.ts` is imported: in the test, `process.chdir(tempFolder)` first, then `await import(...)`.
 - Temporary folders with `mkdtemp` plus `realpath`. Every test prepares its own state: never depend on what another test left behind.
-- The Ollama client ignores `OLLAMA_HOST` (fixed port 11434): a real check uses a fake server on that port.
+- Provider adapters take a `baseUrl`: test them against `fakeServer` (`src/providers/fake-server.ts`), never against a real service.
 - If a test starts processes, none may be left at the end (`pgrep`). A zombie in state `Z` has already exited. Stop only the processes you started.
-- After a real check, remove `data/` if it was not there before.
+- A real check runs with `MIKROBO_HOME` set to a temporary folder, removed afterwards.
 
 ## Code
 - Modules take their roots and dependencies as parameters, no I/O at import time: they are tested with temporary folders and fakes.

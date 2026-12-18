@@ -30,7 +30,7 @@ const { runSteps } = await import("../agents/run-steps.js");
 const { createProviders } = await import("../providers/registry.js");
 
 const run = (messages: Message[], systemPrompt?: string) =>
-  runIn(new Conversation("s-steps"), () =>
+  runIn(Object.assign(new Conversation("s-steps"), { model: "ollama/m" }), () =>
     runSteps({ context: { agentId: "main" }, messages, tools: {}, signal: new AbortController().signal, systemPrompt, providers: createProviders(undefined) }),
   );
 

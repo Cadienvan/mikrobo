@@ -4,7 +4,8 @@ import { randomBytes } from "node:crypto";
 import type { Message } from "../providers/types.js";
 import { answerNote } from "../questions.js";
 import { ModelConfig, isEffort } from "../config.js";
-import { DATA_DIR, MAIN_AGENT_ID } from "./constants.js";
+import { MAIN_AGENT_ID } from "./constants.js";
+import { DATA_DIR } from "../user-dir.js";
 
 export type SessionInfo = { id: string; startedAt: string; turns: number; preview: string; updatedAt: number };
 

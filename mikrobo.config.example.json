@@ -1,8 +1,8 @@
 {
   "models": {
-    "high": { "model": "model-for-complex-tasks", "effort": "high" },
-    "medium": { "model": "model-for-ordinary-tasks", "effort": "medium" },
-    "low": { "model": "model-for-mechanical-tasks", "effort": "off" }
+    "high": { "provider": "ollama", "model": "model-for-complex-tasks", "effort": "high" },
+    "medium": { "provider": "ollama", "model": "model-for-ordinary-tasks", "effort": "medium" },
+    "low": { "provider": "ollama", "model": "model-for-mechanical-tasks", "effort": "off" }
   },
   "mcpServers": {
     "example-replace-me": {

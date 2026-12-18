@@ -1,4 +1,4 @@
-import { ROOT_DIR } from "#agents/constants.js";
+import { USER_DIR } from "../../user-dir.js";
 import { defineTool } from "#tools/models.js";
 import { WORKSPACE } from "../files/paths.js";
 import { loadSkill } from "../../skills/skills.js";
@@ -16,7 +16,7 @@ export default defineTool({
     required: ["name"],
   },
   exec: async ({ name }) => {
-    const { skill, body, support } = loadSkill(ROOT_DIR, WORKSPACE, name);
+    const { skill, body, support } = loadSkill(USER_DIR, WORKSPACE, name);
     return [
       `[skill: ${skill.name} · ${skill.source}]`,
       `Folder: ${skill.dir}`,

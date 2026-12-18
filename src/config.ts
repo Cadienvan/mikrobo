@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { ROOT_DIR } from "./agents/constants.js";
 import { stateChanged } from "./hub.js";
+import { CONFIG_FILE } from "./user-dir.js";
 import { parseProviders } from "./providers/config.js";
 import { DEFAULT_PROVIDER, joinRef, splitRef } from "./providers/ref.js";
 import type { ProviderConfig } from "./providers/types.js";
@@ -18,7 +18,14 @@ export type TierConfig = { model?: string; effort?: Effort };
 // providers is undefined on a fresh install. mcpServers passes through as is, unvalidated (src/mcp/config.ts does that).
 export type Config = { providers?: Record<string, ProviderConfig>; models: Partial<Record<Tier, TierConfig>>; mcpServers?: Record<string, unknown> };
 
-export const CONFIG_FILE = path.join(ROOT_DIR, "mikrobo.config.json");
+
+// A tier nobody set up falls back to medium: configuring one tier is enough to work, sub-agents included.
+export function tierPreset(models: Config["models"], tier: Tier): TierConfig | undefined {
+  const own = models[tier];
+  const medium = models.medium;
+  if (own?.model || !medium?.model) return own;
+  return { model: medium.model, effort: own?.effort ?? medium.effort };
+}
 
 export const isEffort = (value: unknown): value is Effort => EFFORTS.includes(value as Effort);
 

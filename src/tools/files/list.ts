@@ -1,6 +1,8 @@
 import * as fs from "node:fs/promises";
 import { defineTool } from "#tools/models.js";
-import { resolvePath } from "./paths.js";
+import * as nodePath from "node:path";
+import { USER_DIR } from "../../user-dir.js";
+import { assertNotUserFolder, resolvePath } from "./paths.js";
 import { withRules } from "../../rules/context.js";
 import { RULES_TOOL_NOTE } from "../../rules/rules.js";
 
@@ -12,7 +14,7 @@ async function walk(dir: string, prefix: string, depth: number, out: string[]): 
   const entries = (await fs.readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
   for (const entry of entries) {
     if (out.length >= MAX_ENTRIES) return;
-    if (IGNORED.has(entry.name)) continue;
+    if (IGNORED.has(entry.name) || nodePath.join(dir, entry.name) === USER_DIR) continue; // MIKROBO's own folder, when the workspace contains it
     const name = `${prefix}${entry.name}`;
     if (entry.isDirectory()) {
       out.push(`${name}/`);
@@ -37,6 +39,7 @@ export default defineTool({
   exec: async ({ path = ".", depth = DEFAULT_DEPTH }, { agentId }) => {
     const out: string[] = [];
     const target = resolvePath(path);
+    await assertNotUserFolder(target);
     await walk(target, "", Math.max(1, depth), out);
     if (!out.length) return withRules(agentId, target, "Empty folder");
     const listing = out.length >= MAX_ENTRIES ? `${out.join("\n")}\n[listing truncated to ${MAX_ENTRIES} entries]` : out.join("\n");

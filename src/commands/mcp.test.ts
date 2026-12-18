@@ -20,18 +20,17 @@ process.chdir(ws);
 const { runCommand } = await import("./index.js");
 const { mcp } = await import("../mcp/default.js");
 const { loadMcpConfig } = await import("../mcp/config.js");
-const { CONFIG_FILE } = await import("../config.js");
-const { ROOT_DIR } = await import("../agents/constants.js");
+const { CONFIG_FILE, USER_DIR } = await import("../user-dir.js");
 const { ruleFileIn } = await import("../rules/rules.js");
 const { resetSession } = await import("../lifecycle.js");
 
 after(() => mcp.closeAll());
 
 const run = async (conversation: Conversation, input: string) => (await runCommand(input, { conversation }))!;
-// Installation servers on the machine running the tests must not skew the expectations.
-const installHasServers = loadMcpConfig(CONFIG_FILE, ws).servers.some((s) => s.source === "installation");
+// Servers in the user folder of the machine running the tests must not skew the expectations.
+const installHasServers = loadMcpConfig(CONFIG_FILE, ws).servers.some((s) => s.source === "user");
 
-test("/mcp with no servers explains where to configure them", { skip: installHasServers && "the installation config already has MCP servers" }, async () => {
+test("/mcp with no servers explains where to configure them", { skip: installHasServers && "the user config already has MCP servers" }, async () => {
   assert.match(await run(new Conversation("c0"), "/mcp"), /No MCP servers configured.*mcpServers.*\.mikrobo\/mcp\.json/s);
 });
 
@@ -127,7 +126,7 @@ test("/rules: project and loaded subfolder files, without showing the content", 
   assert.match(await run(c, "/rules"), /- project · MIKROBO\.md · \d+ characters \(truncated\)/);
 });
 
-test("/rules with no files says so", { skip: ruleFileIn(ROOT_DIR, "x") !== null && "the installation has a rule file" }, async () => {
+test("/rules with no files says so", { skip: ruleFileIn(USER_DIR, "x") !== null && "the user folder has a rule file" }, async () => {
   fs.rmSync(path.join(ws, "AGENTS.md"), { force: true });
   fs.rmSync(path.join(ws, "MIKROBO.md"), { force: true });
   assert.match(await run(new Conversation("c10"), "/rules"), /^No rule files/);

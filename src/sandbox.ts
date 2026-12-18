@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { isNetworkOn } from "./network.js";
 import { WORKSPACE } from "./tools/files/paths.js";
+import { USER_DIR } from "./user-dir.js";
 
 const TIMEOUT_MS = 60_000;
 const MAX_OUTPUT_CHARS = 20_000;
@@ -32,7 +33,7 @@ const DENIED_SERVICES = [
 
 // Seatbelt (macOS), later rules win: writes only in workspace, temp and npm cache
 // (except .git/hooks and .git/config); no reading of credentials and .env; signals only to its own processes.
-function profile(network: boolean): string {
+export function profile(network: boolean): string {
   const secrets = SECRET_PATHS.map((p) => `(subpath (string-append (param "HOME") "/${p}"))`).join("\n  ");
   const services = DENIED_SERVICES.map((s) => `(global-name "${s}")`).join("\n  ");
   return `
@@ -51,6 +52,8 @@ function profile(network: boolean): string {
 (deny file-read*
   ${secrets}
   (regex #"/\\.env($|\\.)"))
+(deny file-read* file-write*
+  (subpath (param "USER_DIR")))
 (deny mach-lookup
   ${services})
 (deny signal (target others))
@@ -79,6 +82,7 @@ export async function sandboxed(file: string, argv: string[]): Promise<{ file: s
     TMP: await fs.realpath(os.tmpdir()),
     NPM_CACHE: path.join(os.homedir(), ".npm"),
     HOME: os.homedir(),
+    USER_DIR: await fs.realpath(USER_DIR).catch(() => USER_DIR), // API keys and history: not for commands either
   };
   const defines = Object.entries(params).flatMap(([key, value]) => ["-D", `${key}=${value}`]);
   return { file: SANDBOX_EXEC, argv: [...defines, "-p", profile(isNetworkOn()), file, ...argv] };

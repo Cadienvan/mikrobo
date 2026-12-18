@@ -1,6 +1,6 @@
 import * as fs from "node:fs/promises";
 import { defineTool } from "#tools/models.js";
-import { resolvePath } from "./paths.js";
+import { assertNotUserFolder, resolvePath } from "./paths.js";
 import { withRules } from "../../rules/context.js";
 import { RULES_TOOL_NOTE } from "../../rules/rules.js";
 
@@ -22,6 +22,7 @@ export default defineTool({
   },
   exec: async ({ path, offset, limit }, { agentId }) => {
     const target = resolvePath(path);
+    await assertNotUserFolder(target);
     const lines = (await fs.readFile(target, "utf-8")).split("\n");
     const start = Math.max(1, offset ?? 1);
     const end = Math.min(lines.length, start - 1 + Math.max(1, limit ?? DEFAULT_LIMIT));

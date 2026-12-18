@@ -4,7 +4,6 @@ import type { Message } from "./providers/types.js";
 import type { Pending } from "./approvals.js";
 import type { Question } from "./questions.js";
 import type { Effort, ModelConfig, Tier } from "./config.js";
-import { DEFAULT_MODEL } from "./agents/constants.js";
 import type { SubAgentInfo } from "./agents/registry.js";
 import type { Outcome } from "./schedules/store.js";
 import type { McpToolInfo } from "./mcp/client.js";
@@ -71,7 +70,7 @@ export class Conversation {
   turn: AbortController | null = null; // the main agent's turn in progress, if any
   turnError: string | null = null; // why main's last turn failed, until the next one starts
   partials = new Map<string, string>(); // streaming answers not yet complete, per agent
-  model = DEFAULT_MODEL;
+  model = ""; // empty until the tab chooses one: it follows the medium tier
   effort?: Effort;
   chosenTier?: Tier;
   recordedConfig = ""; // last model and effort written to the session file

@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-export type McpSource = "installation" | "project";
+export type McpSource = "user" | "project";
 export type McpServerDef = {
   name: string;
   source: McpSource;
@@ -75,19 +75,19 @@ function parseServers(raw: unknown, source: McpSource, label: string, problems: 
   return out;
 }
 
-// Install config (mcpServers in MIKROBO's file) and project config (.mikrobo/mcp.json).
-// The project wins by name: even an invalid project entry shadows the install one,
+// User config (mcpServers in MIKROBO's config.json) and project config (.mikrobo/mcp.json).
+// The project wins by name: even an invalid project entry shadows the user one,
 // otherwise that project would run a command different from the one written there.
-export function loadMcpConfig(installFile: string, workspace: string): McpConfigScan {
+export function loadMcpConfig(userFile: string, workspace: string): McpConfigScan {
   const problems: string[] = [];
-  const installRaw = readJson(installFile, path.basename(installFile), problems);
+  const userRaw = readJson(userFile, path.basename(userFile), problems);
   const projectRaw = readJson(projectMcpFile(workspace), ".mikrobo/mcp.json", problems);
 
-  const install = parseServers(isRecord(installRaw) ? installRaw.mcpServers : undefined, "installation", path.basename(installFile), problems);
+  const user = parseServers(isRecord(userRaw) ? userRaw.mcpServers : undefined, "user", path.basename(userFile), problems);
   const project = parseServers(isRecord(projectRaw) ? projectRaw.mcpServers : undefined, "project", ".mikrobo/mcp.json", problems);
 
   const merged = new Map<string, McpServerDef>();
-  for (const [name, def] of install.valid) if (!project.names.has(name)) merged.set(name, def);
+  for (const [name, def] of user.valid) if (!project.names.has(name)) merged.set(name, def);
   for (const [name, def] of project.valid) merged.set(name, def);
   return { servers: [...merged.values()].sort((a, b) => a.name.localeCompare(b.name)), problems };
 }

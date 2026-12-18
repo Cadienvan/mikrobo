@@ -10,14 +10,14 @@ const BODY_BYTES = MAX_BODY_CHARS * 4 + HEAD_BYTES;
 const SUPPORT_DEPTH = 3;
 export const TRUNCATED_MARK = "[… truncated]";
 
-export type SkillSource = "installation" | "project";
+export type SkillSource = "user" | "project";
 export type Skill = { name: string; description: string; source: SkillSource; dir: string; file: string };
 export type SkillScan = { skills: Skill[]; problems: string[] };
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-// Skill folders: install/skills and project/.mikrobo/skills.
-export const installSkillsDir = (installRoot: string): string => path.join(installRoot, "skills");
+// Skill folders: <user folder>/skills and <project>/.mikrobo/skills.
+export const userSkillsDir = (userRoot: string): string => path.join(userRoot, "skills");
 export const projectSkillsDir = (workspace: string): string => path.join(workspace, ".mikrobo", "skills");
 
 const unquote = (value: string): string => value.replace(/^(["'])(.*)\1$/, "$2");
@@ -90,10 +90,10 @@ function scanRoot(dir: string, source: SkillSource, problems: string[]): Map<str
 }
 
 // On a name clash the project wins. Reread on every call: a new skill applies immediately.
-export function listSkills(installRoot: string, workspace: string): SkillScan {
+export function listSkills(userRoot: string, workspace: string): SkillScan {
   const problems: string[] = [];
   const merged = new Map([
-    ...scanRoot(installSkillsDir(installRoot), "installation", problems),
+    ...scanRoot(userSkillsDir(userRoot), "user", problems),
     ...scanRoot(projectSkillsDir(workspace), "project", problems),
   ]);
   const skills = [...merged.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -142,8 +142,8 @@ function supportFiles(root: string): string[] {
 
 export type LoadedSkill = { skill: Skill; body: string; support: string[] };
 
-export function loadSkill(installRoot: string, workspace: string, name: string): LoadedSkill {
-  const { skills } = listSkills(installRoot, workspace);
+export function loadSkill(userRoot: string, workspace: string, name: string): LoadedSkill {
+  const { skills } = listSkills(userRoot, workspace);
   const skill = skills.find((s) => s.name === name.trim());
   if (!skill) {
     throw new Error(

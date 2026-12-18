@@ -1,5 +1,6 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { USER_DIR } from "../../user-dir.js";
 
 export const WORKSPACE = process.cwd();
 
@@ -19,4 +20,15 @@ export async function resolveReal(target: string, followFinal: boolean): Promise
   const parent = path.dirname(target);
   if (parent === target) return target;
   return path.join(await resolveReal(parent, true), path.basename(target));
+}
+
+// MIKROBO's own folder holds API keys: no tool reads or changes it, by whatever path (a symlink included).
+export async function isUserFolder(target: string, followFinal = true): Promise<boolean> {
+  const real = await resolveReal(target, followFinal);
+  const root = await resolveReal(USER_DIR, true);
+  return real === root || isInside(root, real);
+}
+
+export async function assertNotUserFolder(target: string): Promise<void> {
+  if (await isUserFolder(target)) throw new Error("That is MIKROBO's own folder (settings, API keys, history): it is not available to tools");
 }

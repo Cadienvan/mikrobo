@@ -13,6 +13,7 @@ import { getEffort, getModel } from "./model.js";
 import { safely } from "../analytics/store.js";
 import { WORKSPACE } from "#tools/files/paths.js";
 
+export const NO_MODEL = "No model is set up yet: choose one for the medium tier (the setup in the page, or /setup).";
 const MAX_STEPS = 25; // Guard against infinite loops (small models sometimes get stuck)
 const INTERRUPTED = "INTERRUPTED by the user";
 
@@ -46,7 +47,9 @@ export async function runSteps(options: RunStepsOptions): Promise<{ finalText: s
   const { agentId } = options.context;
   const context: AgentContext = { agentId, signal };
   const isMain = agentId === MAIN_AGENT_ID;
-  const target = resolveTarget(options.model ?? getModel(), options.providers ?? loadProviders());
+  const wanted = options.model ?? getModel();
+  if (!wanted) throw new Error(NO_MODEL);
+  const target = resolveTarget(wanted, options.providers ?? loadProviders());
   const model = target.ref;
   const effort = isMain ? getEffort() : options.effort;
   const conversation = current();

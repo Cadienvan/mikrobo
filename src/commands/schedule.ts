@@ -1,3 +1,4 @@
+import { effective } from "../agents/model.js";
 import { splitRequest } from "../schedules/cadence.js";
 import { RunRecord, ScheduleView, schedules } from "../schedules/store.js";
 import { WORKSPACE } from "../tools/files/paths.js";
@@ -102,8 +103,7 @@ export const schedule: Command = {
     const created = await schedules.create({
       ...splitRequest(args),
       workspace: WORKSPACE,
-      model: conversation.model,
-      effort: conversation.effort,
+      ...effective(conversation),
       tier: conversation.chosenTier,
     });
     return `Schedule \`${created.id}\` created: next run ${formatDate(created.nextRunAt!)}.`;

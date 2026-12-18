@@ -9,7 +9,7 @@ import {
   MAX_SKILLS,
   MAX_SUPPORT_FILES,
   TRUNCATED_MARK,
-  installSkillsDir,
+  userSkillsDir,
   listSkills,
   loadSkill,
   parseFrontmatter,
@@ -50,24 +50,24 @@ test("listSkills: missing or empty folders are not an error", () => {
 });
 
 test("listSkills: default name from the folder, sorted, with the source", () => {
-  const install = tempDir();
+  const user = tempDir();
   const ws = tempDir();
-  skill(installSkillsDir(install), "zeta", "description: last");
+  skill(userSkillsDir(user), "zeta", "description: last");
   skill(projectSkillsDir(ws), "alpha", "name: alpha-one\ndescription: first");
-  const { skills, problems } = listSkills(install, ws);
+  const { skills, problems } = listSkills(user, ws);
   assert.deepEqual(skills.map((s) => [s.name, s.source, s.description]), [
     ["alpha-one", "project", "first"],
-    ["zeta", "installation", "last"],
+    ["zeta", "user", "last"],
   ]);
   assert.deepEqual(problems, []);
 });
 
 test("listSkills: on a name clash the project wins", () => {
-  const install = tempDir();
+  const user = tempDir();
   const ws = tempDir();
-  skill(installSkillsDir(install), "demo", "description: from install");
+  skill(userSkillsDir(user), "demo", "description: from user");
   skill(projectSkillsDir(ws), "demo", "description: from project");
-  const { skills } = listSkills(install, ws);
+  const { skills } = listSkills(user, ws);
   assert.equal(skills.length, 1);
   assert.deepEqual([skills[0].source, skills[0].description], ["project", "from project"]);
 });

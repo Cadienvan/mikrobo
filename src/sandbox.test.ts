@@ -12,7 +12,9 @@ const seatbelt = darwin && spawnSync("/usr/bin/sandbox-exec", ["-p", "(version 1
 // The workspace is fixed when paths.ts is imported: change directory before loading the sandbox.
 const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-sandbox-")));
 process.chdir(ws);
-const { runSandboxed, sandboxNote } = await import("./sandbox.js");
+const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-sandbox-home-")));
+process.env.MIKROBO_HOME = home;
+const { profile, runSandboxed, sandboxNote } = await import("./sandbox.js");
 const signal = new AbortController().signal;
 const bash = (command: string, unsandboxed = false) => runSandboxed("/bin/bash", ["-c", command], signal, { unsandboxed });
 
@@ -64,4 +66,17 @@ test("an unsandboxed run still has the timeout machinery: it is stopped with the
 
 test("leaving the sandbox is refused where there is none", { skip: darwin }, async () => {
   await assert.rejects(bash("echo hi", true), /no sandbox/);
+});
+
+test("the profile keeps commands out of MIKROBO's own folder, for reading and writing, with or without network", () => {
+  for (const network of [false, true]) {
+    assert.match(profile(network), /\(deny file-read\* file-write\*\s+\(subpath \(param "USER_DIR"\)\)\)/);
+  }
+});
+
+test("a sandboxed command can neither read nor write MIKROBO's own folder", { skip: !seatbelt }, async () => {
+  fs.writeFileSync(path.join(home, "config.json"), "API-KEY");
+  assert.match(await bash(`cat ${home}/config.json`), /Operation not permitted/);
+  assert.match(await bash(`echo x > ${home}/new.json`), /Operation not permitted/);
+  assert.equal(fs.existsSync(path.join(home, "new.json")), false);
 });

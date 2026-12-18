@@ -29,7 +29,7 @@ export const mcpCommand: Command = {
     "`/mcp disable <server>`: removes its tools from this tab; the process stays up for the other tabs",
     "`/mcp tools <server>`: lists the server's tools, even without enabling it (it starts it)",
     "`/mcp reload`: rereads the configuration, closes changed or removed servers and refreshes the tools of the enabled ones",
-    "servers are defined in `mcpServers` of mikrobo.config.json and in `.mikrobo/mcp.json` (the project wins by name); a server starts only with `enable` or `tools`",
+    "servers are defined in `mcpServers` of config.json in the user folder (~/.mikrobo, or MIKROBO_HOME) and in `.mikrobo/mcp.json` (the project wins by name); a server starts only with `enable` or `tools`",
   ],
   async run(args, { conversation }) {
     const [action, target, ...extra] = args.trim().split(/\s+/).filter(Boolean);
@@ -37,7 +37,7 @@ export const mcpCommand: Command = {
     if (!action) {
       const { servers, problems } = mcp.scan();
       if (!servers.length && !problems.length) {
-        return "No MCP servers configured. Add `mcpServers` to mikrobo.config.json or create `.mikrobo/mcp.json`.";
+        return "No MCP servers configured. Add `mcpServers` to config.json in the user folder (~/.mikrobo, or MIKROBO_HOME) or create `.mikrobo/mcp.json`.";
       }
       const rows = servers.map((s) => {
         const info = mcp.info(s.name);

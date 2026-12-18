@@ -1,8 +1,9 @@
-import { matchingTier } from "../agents/model.js";
+import { effective, matchingTier } from "../agents/model.js";
 import type { Config } from "../config.js";
 import type { Conversation } from "../conversation.js";
 
 export function tabView(c: Conversation, tiers: Config["models"]) {
+  const { model, effort } = effective(c, tiers);
   return {
     id: c.tabId,
     session: c.sessionId,
@@ -12,8 +13,8 @@ export function tabView(c: Conversation, tiers: Config["models"]) {
     approvals: c.pending.length,
     questions: c.questions.length,
     error: c.turnError,
-    model: c.model,
-    effort: c.effort ?? null,
+    model,
+    effort: effort ?? null,
     tier: matchingTier(c, tiers),
   };
 }

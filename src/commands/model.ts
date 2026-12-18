@@ -1,6 +1,6 @@
 import { CatalogModel, findModel, listCatalog, modelIssue } from "#agents/catalog.js";
 import { getEffort, getModel, setEffort, setModel } from "#agents/model.js";
-import { EFFORTS, TIERS, Effort, Tier, isEffort, loadConfig, setTierConfig } from "#config.js";
+import { EFFORTS, TIERS, Effort, Tier, isEffort, loadConfig, setTierConfig, tierPreset } from "#config.js";
 import { Command } from "./models.js";
 
 type Parsed = { words: string[]; tier?: string; effort?: string };
@@ -38,7 +38,10 @@ export function describeConfig(catalog: CatalogModel[]): string {
       return `- ${n}${labels.length ? ` (${labels.join(", ")})` : ""}`;
     })
     .join("\n");
-  const tierRows = TIERS.map((t) => `- ${t}: ${tiers[t]?.model ?? "(active model)"} · effort ${tiers[t]?.effort ?? "default"}`).join("\n");
+  const tierRows = TIERS.map((t) => {
+    const preset = tierPreset(tiers, t);
+    return `- ${t}: ${preset?.model ?? "(not set)"} · effort ${preset?.effort ?? "default"}${preset && !tiers[t]?.model ? " (as medium)" : ""}`;
+  }).join("\n");
   return `Available models:\n${list || "(none)"}\n\nIn use: ${getModel()} · effort ${getEffort() ?? "default"}\n\nSub-agent tiers:\n${tierRows}`;
 }
 

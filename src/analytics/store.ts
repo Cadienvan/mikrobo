@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { DATA_DIR } from "../agents/constants.js";
+import { DATA_DIR } from "../user-dir.js";
 
 export type CallRecord = {
   session: string;

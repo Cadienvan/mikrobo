@@ -86,14 +86,14 @@ test("ruleFileIn: a huge file is only partly read", () => {
   assert.equal(found.text, "é".repeat(MAX_FILE_CHARS) + `\n${TRUNCATED_MARK}`);
 });
 
-test("baseRules: installation before project, with labels", () => {
-  const install = tempDir();
+test("baseRules: user before project, with labels", () => {
+  const user = tempDir();
   const project = tempDir();
-  put(path.join(install, "MIKROBO.md"), "installation rule");
+  put(path.join(user, "MIKROBO.md"), "user rule");
   put(path.join(project, "AGENTS.md"), "project rule");
-  const files = baseRules(install, project);
+  const files = baseRules(user, project);
   assert.deepEqual(files.map((f) => [f.label, f.text]), [
-    ["installation", "installation rule"],
+    ["user", "user rule"],
     ["project", "project rule"],
   ]);
 });
@@ -108,11 +108,11 @@ test("baseRules: coinciding roots load the file only once", () => {
 });
 
 test("baseRules: a missing level does not remove the other", () => {
-  const install = tempDir();
+  const user = tempDir();
   const project = tempDir();
   put(path.join(project, "MIKROBO.md"), "p");
-  assert.deepEqual(baseRules(install, project).map((f) => f.label), ["project"]);
-  assert.deepEqual(baseRules(install, install).length, 0);
+  assert.deepEqual(baseRules(user, project).map((f) => f.label), ["project"]);
+  assert.deepEqual(baseRules(user, user).length, 0);
 });
 
 test("ancestorRules: outermost to innermost, workspace excluded", () => {
@@ -181,8 +181,8 @@ test("renderRules: no files, no text", () => {
 });
 
 test("renderRules: conflict note only once, blocks in the given order", () => {
-  const out = renderRules([file({ label: "installation", text: "one" }), file({ label: "project", text: "two" })]);
-  assert.equal(out, `${CONFLICT_NOTE}\n\n[rules: installation]\none\n\n[rules: project]\ntwo`);
+  const out = renderRules([file({ label: "user", text: "one" }), file({ label: "project", text: "two" })]);
+  assert.equal(out, `${CONFLICT_NOTE}\n\n[rules: user]\none\n\n[rules: project]\ntwo`);
   assert.equal(out.split(CONFLICT_NOTE).length, 2);
 });
 

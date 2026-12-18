@@ -47,8 +47,9 @@ const tool = (name: string, exec: AgentTool["exec"]): AgentTool => ({
   exec,
 });
 const names = (s: Sent) => (s.tools ?? []).map((t) => t.function.name);
+const tab = (id: string): Conversation => Object.assign(new Conversation(id), { model: "ollama/m" });
 const run = (messages: Message[], tools: Parameters<typeof runSteps>[0]["tools"]) =>
-  runIn(new Conversation("s-dyn"), () =>
+  runIn(tab("s-dyn"), () =>
     runSteps({ context: { agentId: "main" }, messages, tools, signal: new AbortController().signal, providers }),
   );
 

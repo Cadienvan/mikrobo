@@ -1,4 +1,5 @@
-import { CONFIG_FILE, loadConfig } from "../config.js";
+import { loadConfig } from "../config.js";
+import { CONFIG_FILE } from "../user-dir.js";
 import { ollamaProvider } from "./ollama.js";
 import { DEFAULT_PROVIDER, joinRef, splitRef } from "./ref.js";
 import type { Provider, ProviderConfig } from "./types.js";

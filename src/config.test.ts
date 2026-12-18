@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { loadConfig, setProviderConfig, setTierConfig } from "./config.js";
+import { loadConfig, setProviderConfig, setTierConfig, tierPreset } from "./config.js";
 
 const temp = (): string => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-config-")));
 const write = (content: unknown): string => {
@@ -72,4 +72,14 @@ test("a broken or missing file reads as the empty config and the next write star
   assert.deepEqual(loadConfig(file), { models: {} });
   setTierConfig("low", { model: "m" }, file);
   assert.deepEqual(read(file), { models: { low: { provider: "ollama", model: "m" } } });
+});
+
+test("tierPreset: a tier that has its own model keeps it, one that has none takes medium's model and effort", () => {
+  const models = { medium: { model: "ollama/m", effort: "medium" as const }, low: { model: "ollama/s" } };
+  assert.deepEqual(tierPreset(models, "low"), { model: "ollama/s" }, "its own effort is not borrowed: none means the model's default");
+  assert.deepEqual(tierPreset(models, "high"), { model: "ollama/m", effort: "medium" });
+  assert.deepEqual(tierPreset({ ...models, high: { effort: "high" } }, "high"), { model: "ollama/m", effort: "high" });
+  assert.deepEqual(tierPreset(models, "medium"), models.medium);
+  assert.equal(tierPreset({}, "high"), undefined, "nothing to fall back to");
+  assert.deepEqual(tierPreset({ high: { effort: "low" } }, "high"), { effort: "low" }, "no medium: the tier as it is");
 });

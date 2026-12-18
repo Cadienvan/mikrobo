@@ -2,7 +2,7 @@ import * as fs from "node:fs/promises";
 import { isNetworkOn } from "#network.js";
 import { current } from "./conversation.js";
 import { requestApproval } from "#approvals.js";
-import { WORKSPACE, isInside, resolvePath, resolveReal } from "#tools/files/paths.js";
+import { WORKSPACE, isInside, isUserFolder, resolvePath, resolveReal } from "#tools/files/paths.js";
 
 export type PermissionRequest = { agentId: string; signal: AbortSignal } & (
   | { action: "write_file" | "edit_file" | "delete_file"; path: string }
@@ -31,6 +31,10 @@ async function insideWorkspace(path: string, followFinal: boolean): Promise<{ in
 // workspace (outside, denied with no appeal); executable code only after approval;
 // web pages only after the domain is approved, regardless of the commands' network setting.
 async function evaluate(request: PermissionRequest): Promise<Verdict> {
+  // MIKROBO's own folder (API keys, settings) is never changed by a tool, not even with the user's approval.
+  if ("path" in request && (await isUserFolder(resolvePath(request.path), request.action !== "delete_file"))) {
+    return { allow: false, reason: "that is MIKROBO's own folder (settings, API keys, history)" };
+  }
   switch (request.action) {
     case "write_file":
     case "edit_file": {

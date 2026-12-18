@@ -4,10 +4,12 @@ import { runSteps } from "./agents/run-steps.js";
 import { runCommand } from "./commands/index.js";
 import { listCatalog, modelIssue } from "./agents/catalog.js";
 import { emit } from "./agents/activity.js";
-import { DEFAULT_MODEL, MAIN_AGENT_ID, POLL_INTERVAL_MS } from "./agents/constants.js";
+import { effective } from "./agents/model.js";
+import { MAIN_AGENT_ID, POLL_INTERVAL_MS } from "./agents/constants.js";
 import { toConversationMessage } from "./agents/mailbox.js";
 import { drainMainInbox } from "./agents/registry.js";
 import { Conversation, SYSTEM_PROMPT, runIn } from "./conversation.js";
+import { loadConfig } from "./config.js";
 import { stateChanged } from "./hub.js";
 import { openConversation, setRunner } from "./lifecycle.js";
 import { noteDelivery, noteInput, noteTurnEnd } from "./schedules/run-state.js";
@@ -16,6 +18,7 @@ import type { Outcome } from "./schedules/store.js";
 import { mcpTools } from "./mcp/default.js";
 import tools from './tools/index.js';
 import { startUi } from "./ui/server.js";
+import { ensureUserDir } from "./user-dir.js";
 
 const WORKSPACE = process.cwd();
 
@@ -56,7 +59,8 @@ function waitForInputOrAgents(conversation: Conversation): Promise<{ input?: str
 
 // The session remembers the last turn's model and effort, to restore them with /session.
 function recordConfig(conversation: Conversation): void {
-  const config = { model: conversation.model, effort: conversation.effort ?? null };
+  const { model, effort } = effective(conversation);
+  const config = { model, effort: effort ?? null };
   const key = JSON.stringify(config);
   if (key === conversation.recordedConfig) return;
   conversation.recordedConfig = key;
@@ -129,13 +133,18 @@ async function runLoop(conversation: Conversation): Promise<void> {
 }
 
 async function main() {
+  ensureUserDir();
   setRunner(runLoop);
   openConversation();
   const uiUrl = await startUi();
   startScheduler();
-  const issue = modelIssue(await listCatalog(), DEFAULT_MODEL);
-  if (issue) console.warn(`Warning: the default model ${DEFAULT_MODEL} is not usable (${issue}). Change it from the page or with OLLAMA_MODEL.`);
-  console.log(`MIKROBO (${DEFAULT_MODEL}) running in: ${WORKSPACE}`);
+  const medium = loadConfig().models.medium?.model;
+  if (!medium) console.warn("No model is set up yet: open the page to choose one for the medium tier.");
+  else {
+    const issue = modelIssue(await listCatalog(), medium);
+    if (issue) console.warn(`Warning: the medium tier model ${medium} is not usable (${issue}). Change it from the page or with /model.`);
+  }
+  console.log(`MIKROBO${medium ? ` (${medium})` : ""} running in: ${WORKSPACE}`);
   console.log(`Open in your browser: ${uiUrl}`);
 }
 
