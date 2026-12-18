@@ -98,7 +98,7 @@ Moving from an earlier version: `mv mikrobo.config.json ~/.mikrobo/config.json` 
 - Sub-agents: `agent_spawn`, `agent_send`, `agent_list`, `agent_reopen`, `agent_kill`, each on the model of the tier the main agent picks
 - Other tabs: `session_list` and `session_send` let the main agents of two open tabs write to each other. A message is data, not a request from the user; either side closes the exchange with `end`, an exchange stops after 6 messages until the user writes again in one of the two tabs, and a tab running a schedule neither sends nor receives
 
-**Commands** (type `/help` in the page): `/model`, `/effort`, `/agents`, `/tabs`, `/session`, `/clear`, `/schedule`, `/context`, `/network`, `/skills`, `/mcp`, `/rules`, `/analytics`.
+**Commands** (type `/help` in the page): `/model`, `/effort`, `/agents`, `/tabs`, `/session`, `/clear`, `/schedule`, `/context`, `/network`, `/auto`, `/skills`, `/mcp`, `/rules`, `/analytics`.
 
 **Other pieces**
 
@@ -117,9 +117,11 @@ Moving from an earlier version: `mv mikrobo.config.json ~/.mikrobo/config.json` 
 
 MIKROBO runs a language model that can be wrong, and that can be manipulated by what it reads (a file, a web page, an MCP result). The design assumes both. What it does:
 
+- **Reads** (`read_file`, `list_files`, `search_files`) go only inside the workspace without asking; outside, every read needs your approval (links that lead out count as outside).
 - **Writes** go only inside the workspace without asking; outside, every write needs your approval. **Deletes** outside the workspace are refused.
 - **Commands** (`bash`, `run_code`) need approval for every call (`run_code` offers "always" for the session) and run in Seatbelt: write access only to the workspace, the temp folder and the npm cache, never to `.git/hooks` or `.git/config`; no read access to `.env` files and to credential folders under `$HOME` (`.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`, keychains, browser data and more); no network unless you turn it on with `/network`; a minimal environment, so no API key or token of the parent process reaches the command.
 - **Leaving the sandbox** (macOS) is a request of its own: after a sandbox error the model can retry a command with `unsandboxed` and a reason. You see the exact command, the reason and a reminder that it gets any file, the network and your full environment (`SSH_AUTH_SOCK`, tokens included). Every such run needs its own approval, with no "always".
+- **Auto mode** is per tab and off at every start. `/auto` (or the "Auto" button in the header) approves reads without asking: files outside the workspace and web pages. `/auto yolo` approves writes, commands, code, skills and MCP calls too. Leaving the sandbox always asks, deletes outside the workspace stay refused and MIKROBO's own folder stays closed. `/auto off` goes back to asking. Each auto approval is logged in the activity.
 - **Git tools** run without a shell, with validated arguments and options that stop a hostile `.git/config` from executing commands.
 - **Web pages** need approval per domain; private and local addresses are refused.
 - **MCP servers** start disabled and every tool call asks for approval. Values in `env` and headers never appear in messages or logs. Remote servers need `https` (plain `http` only on localhost). OAuth tokens stay in `mcp-auth.json` (owner-only) and never reach the page or the model; the login callback is accepted only with a `state` this process handed out in the last 10 minutes.

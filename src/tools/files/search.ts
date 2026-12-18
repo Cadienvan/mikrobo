@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { defineTool } from "#tools/models.js";
+import { authorize, denial } from "#permissions.js";
 import { WORKSPACE, assertNotUserFolder, isInside, resolvePath, resolveReal } from "./paths.js";
 import { USER_DIR } from "../../user-dir.js";
 import { withRules } from "../../rules/context.js";
@@ -49,7 +50,7 @@ export default defineTool({
   description:
     "Searches text in files, recursively, and returns matching lines as path:line:text. " +
     "pattern is a POSIX extended regular expression (no \\d or \\w: use [0-9], [a-zA-Z_]). " +
-    "Files ignored by git, node_modules and binaries are skipped. Use it to find where something is before reading whole files. " + RULES_TOOL_NOTE,
+    "Files ignored by git, node_modules and binaries are skipped. Use it to find where something is before reading whole files. Outside the workspace the user must approve. " + RULES_TOOL_NOTE,
   parameters: {
     properties: {
       pattern: { type: "string", description: "Text or extended regular expression to find" },
@@ -63,6 +64,8 @@ export default defineTool({
     if (!pattern) throw new Error("Put the text to search for in pattern");
     const root = resolvePath(target);
     await assertNotUserFolder(root);
+    const decision = await authorize({ agentId, signal, action: "read", tool: "search_files", path: target });
+    if (!decision.allow) return denial(decision);
     const stats = await fs.stat(root).catch(() => {
       throw new Error(`"${target}" does not exist`);
     });

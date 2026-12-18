@@ -41,6 +41,7 @@ export type TabInfo = {
   model: string;
   effort: string | null;
   tier: string | null;
+  auto: "off" | "read" | "yolo";
 };
 
 export type PendingApproval = { id: number; agent: string; title: string; detail?: string; allowAlways: boolean };

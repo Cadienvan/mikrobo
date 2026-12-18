@@ -17,6 +17,7 @@ import { subscribe } from "../hub.js";
 import { closeConversation, openConversation, resumableConfig, sessionOpenIn, stopTurn } from "../lifecycle.js";
 import { runEphemeral, suggestions } from "../commands/index.js";
 import { applyEffort } from "../commands/model.js";
+import { setAutoMode } from "../commands/auto.js";
 import { TIERS, Tier, loadConfig, setTierConfig, tierPreset } from "../config.js";
 import { describeSetup, needsSetup, removeProvider, saveProvider } from "../setup.js";
 import { isNetworkOn, setNetwork } from "../network.js";
@@ -433,6 +434,11 @@ export async function startUi(): Promise<{ url: string; close: () => Promise<voi
           if (typeof on !== "boolean") return json(400, { error: "invalid value" });
           setNetwork(on);
           return json(200, { network: on });
+        }
+        if (req.method === "POST" && url.pathname === "/api/auto") {
+          const { mode } = await readJson(req);
+          if (!["off", "read", "yolo"].includes(mode)) return json(400, { error: "invalid mode" });
+          return json(200, { auto: mode, notice: setAutoMode(conversation, mode) });
         }
         if (req.method === "POST" && url.pathname === "/api/tabs/new") {
           const { session } = await readJson(req);

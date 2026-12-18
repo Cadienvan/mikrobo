@@ -1,5 +1,6 @@
 import * as fs from "node:fs/promises";
 import { defineTool } from "#tools/models.js";
+import { authorize, denial } from "#permissions.js";
 import * as nodePath from "node:path";
 import { USER_DIR } from "../../user-dir.js";
 import { assertNotUserFolder, resolvePath } from "./paths.js";
@@ -29,17 +30,19 @@ export default defineTool({
   name: "list_files",
   description:
     "Lists files and folders (folders end with /) under a path, recursively up to a depth. " +
-    "node_modules and .git are skipped. " + RULES_TOOL_NOTE,
+    "node_modules and .git are skipped. Outside the workspace the user must approve. " + RULES_TOOL_NOTE,
   parameters: {
     properties: {
       path: { type: "string", description: "Folder to list (default: the workspace root)" },
       depth: { type: "integer", description: "How many folder levels to descend (default 3)" },
     },
   },
-  exec: async ({ path = ".", depth = DEFAULT_DEPTH }, { agentId }) => {
+  exec: async ({ path = ".", depth = DEFAULT_DEPTH }, { agentId, signal }) => {
     const out: string[] = [];
     const target = resolvePath(path);
     await assertNotUserFolder(target);
+    const decision = await authorize({ agentId, signal, action: "read", tool: "list_files", path });
+    if (!decision.allow) return denial(decision);
     await walk(target, "", Math.max(1, depth), out);
     if (!out.length) return withRules(agentId, target, "Empty folder");
     const listing = out.length >= MAX_ENTRIES ? `${out.join("\n")}\n[listing truncated to ${MAX_ENTRIES} entries]` : out.join("\n");

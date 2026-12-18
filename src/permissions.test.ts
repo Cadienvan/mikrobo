@@ -123,3 +123,52 @@ test("creating a skill asks every time, and says which skill and where", async (
   await reply(c, "no");
   assert.deepEqual(await second, { allow: false, reason: "the user denied it" });
 });
+
+test("reading inside the workspace is free, outside it asks and offers no \"always\"", async () => {
+  const c = new Conversation("p-read");
+  assert.deepEqual(await ask(c, { action: "read", tool: "list_files", path: "." }), { allow: true });
+  assert.deepEqual(await ask(c, { action: "read", tool: "read_file", path: "package.json" }), { allow: true });
+  const asked = ask(c, { action: "read", tool: "list_files", path: "/" });
+  const request = await reply(c, "no");
+  assert.equal(request.title, "read outside the workspace");
+  assert.equal(request.detail, "list_files: /");
+  assert.equal(request.allowAlways, false);
+  assert.deepEqual(await asked, { allow: false, reason: "the user denied it" });
+  const parent = ask(c, { action: "read", tool: "search_files", path: ".." });
+  await reply(c, "yes");
+  assert.deepEqual(await parent, { allow: true });
+});
+
+test("/auto approves reads only; /auto yolo also writes and runs, but never leaves the sandbox; each tab on its own", async () => {
+  const c = new Conversation("p-auto");
+  c.autoMode = "read";
+  assert.deepEqual(await ask(c, { action: "read", tool: "read_file", path: "/etc/hostname" }), { allow: true });
+  assert.deepEqual(await ask(c, { action: "web_fetch", url: "https://a.example/", host: "a.example" }), { allow: true });
+  const bash = ask(c, { action: "bash", command: "ls" });
+  await reply(c, "yes");
+  await bash;
+  const write = ask(c, { action: "write_file", path: "/tmp/mikrobo-auto-test.txt" });
+  await reply(c, "no");
+  await write;
+
+  c.autoMode = "yolo";
+  for (const request of [
+    { action: "bash", command: "ls" },
+    { action: "run_code", runner: "node", target: "a.js", args: [] },
+    { action: "write_file", path: "/tmp/mikrobo-auto-test.txt" },
+    { action: "mcp", server: "s", tool: "t", args: {} },
+    { action: "skill_delete", name: "x", scope: "user", folder: "/x" },
+  ] as Request[]) {
+    assert.deepEqual(await ask(c, request), { allow: true }, request.action);
+  }
+  assert.equal(c.pending.length, 0);
+  const escape = ask(c, { action: "unsandboxed", command: "git push", reason: "ssh" });
+  await reply(c, "no");
+  assert.deepEqual(await escape, { allow: false, reason: "the user denied it" });
+  assert.deepEqual(await ask(c, { action: "delete_file", path: "/tmp/x" }), { allow: false, reason: `"/tmp/x" is outside the workspace (${fs.realpathSync(process.cwd())})` });
+
+  const other = new Conversation("p-auto2");
+  const asked = ask(other, { action: "read", tool: "read_file", path: "/etc/hostname" });
+  await reply(other, "yes");
+  await asked;
+});

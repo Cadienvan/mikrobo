@@ -16,5 +16,6 @@ export function tabView(c: Conversation, tiers: Config["models"]) {
     model,
     effort: effort ?? null,
     tier: matchingTier(c, tiers),
+    auto: c.autoMode,
   };
 }

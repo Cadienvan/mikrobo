@@ -1,11 +1,13 @@
 import * as fs from "node:fs/promises";
 import { isNetworkOn } from "#network.js";
-import { current } from "./conversation.js";
+import { current, type AutoMode } from "./conversation.js";
+import { emit } from "./agents/activity.js";
 import { requestApproval } from "#approvals.js";
 import type { SupportFile } from "./skills/skills.js";
 import { WORKSPACE, isInside, isUserFolder, resolvePath, resolveReal } from "#tools/files/paths.js";
 
 export type PermissionRequest = { agentId: string; signal: AbortSignal } & (
+  | { action: "read"; tool: string; path: string }
   | { action: "write_file" | "edit_file" | "delete_file"; path: string }
   | { action: "run_code"; runner: string; target: string; args: string[] }
   | { action: "bash"; command: string }
@@ -31,7 +33,7 @@ async function insideWorkspace(path: string, followFinal: boolean): Promise<{ in
   return { inside: isInside(root, real), root, real };
 }
 
-// Policy: writes only in the workspace (outside, the user's approval is needed); deletions only in the
+// Policy: reads only in the workspace (outside, the user's approval is needed); writes only in the workspace (outside, the user's approval is needed); deletions only in the
 // workspace (outside, denied with no appeal); executable code only after approval;
 // web pages only after the domain is approved, regardless of the commands' network setting.
 async function evaluate(request: PermissionRequest): Promise<Verdict> {
@@ -40,6 +42,12 @@ async function evaluate(request: PermissionRequest): Promise<Verdict> {
     return { allow: false, reason: "that is MIKROBO's own folder (settings, API keys, history)" };
   }
   switch (request.action) {
+    case "read": {
+      const { inside, root, real } = await insideWorkspace(request.path, true);
+      return inside || real === root
+        ? { allow: true }
+        : { ask: true, title: "read outside the workspace", detail: `${request.tool}: ${real}`, allowAlways: false };
+    }
     case "write_file":
     case "edit_file": {
       const { inside, real } = await insideWorkspace(request.path, true);
@@ -106,13 +114,25 @@ const alwaysKey = (request: PermissionRequest): string =>
       ? `mcp:${request.server}:${request.tool}`
       : request.action;
 
+// What each auto mode approves without asking. "read": what only reads (files outside the workspace, web pages).
+// "yolo": also what writes or runs, in the sandbox. Leaving the sandbox always asks: it is the one net left.
+const READ_ONLY = new Set<PermissionRequest["action"]>(["read", "web_fetch"]);
+export function autoApproves(mode: AutoMode, action: PermissionRequest["action"]): boolean {
+  if (mode === "yolo") return action !== "unsandboxed";
+  return mode === "read" && READ_ONLY.has(action);
+}
+
 export async function authorize(request: PermissionRequest): Promise<Decision> {
   const verdict = await evaluate(request);
   request.signal.throwIfAborted();
   if (!("ask" in verdict)) return verdict;
 
-  const { alwaysAllowed } = current();
+  const { alwaysAllowed, autoMode } = current();
   if (alwaysAllowed.has(alwaysKey(request))) return { allow: true };
+  if (autoApproves(autoMode, request.action)) {
+    emit(request.agentId, "approval", `auto-approved (${autoMode === "yolo" ? "/auto yolo" : "/auto"}): ${verdict.title}`);
+    return { allow: true };
+  }
   const answer = await requestApproval({ agentId: request.agentId, ...verdict });
   request.signal.throwIfAborted(); // Stop closes the request with a "no" that is not a user denial
   if (answer === "no") return { allow: false, reason: "the user denied it" };

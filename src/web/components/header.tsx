@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { PanelLeftIcon, WifiIcon, WifiOffIcon } from "lucide-react";
+import { PanelLeftIcon, ShieldCheckIcon, ShieldOffIcon, WifiIcon, WifiOffIcon, ZapIcon } from "lucide-react";
 import { attentionSummary } from "@client/attention.js";
 import { tildePath } from "@client/paths.js";
 import type { SessionState } from "@client/session-state.js";
@@ -10,6 +10,13 @@ import { ModelPicker } from "./model-picker";
 import { TodoProgress } from "./todo-progress";
 
 const n = (v: number) => v.toLocaleString("en-US");
+
+// The tab's auto mode: a click moves to the next one.
+const AUTO = {
+  off: { next: "read", label: "Auto off", Icon: ShieldCheckIcon, className: "text-muted-foreground", title: "Every action that needs approval asks. Click: approve reads without asking (/auto)" },
+  read: { next: "yolo", label: "Auto: reads", Icon: ZapIcon, className: "border-working text-working", title: "Reads outside the workspace and web pages are approved without asking. Click: approve writes and commands too (/auto yolo)" },
+  yolo: { next: "off", label: "Auto: YOLO", Icon: ShieldOffIcon, className: "border-destructive text-destructive", title: "Reads, writes, shell commands, code, skills and MCP tools are approved without asking; leaving the sandbox still asks. Click: back to asking (/auto off)" },
+} as const;
 
 type Props = {
   state: SessionState;
@@ -78,6 +85,20 @@ export function Header({ state, activeTab, status, anyoneWaiting, onMenu, onGoTo
           <span>{Math.round(ratio * 100)}%</span>
         </div>
       )}
+      {tab && (() => {
+        const auto = AUTO[tab.auto] ?? AUTO.off;
+        return (
+          <button
+            type="button"
+            onClick={() => api("/api/auto", { mode: auto.next }).catch(() => {})}
+            title={`${auto.title}. This session only.`}
+            className={cn("flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium", auto.className)}
+          >
+            <auto.Icon className="size-3.5" />
+            {auto.label}
+          </button>
+        );
+      })()}
       {server && (
         <button
           type="button"

@@ -11,7 +11,7 @@ import { runCommand, runEphemeral, skillRequest, suggestions } from "./index.js"
 // /analytics reads and writes a database: never the real data/ folder.
 setAnalytics(createStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-index-")), "analytics.db")));
 
-const EPHEMERAL = ["schedule", "analytics", "setup", "provider"];
+const EPHEMERAL = ["schedule", "analytics", "setup", "provider", "auto"];
 const ctx = () => ({ conversation: new Conversation("s") });
 
 // edit with an invalid cadence fails before touching the schedules file and echoes the text it received.

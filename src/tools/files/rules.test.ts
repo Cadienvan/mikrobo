@@ -1,11 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as fs from "node:fs";
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { SubAgentInfo } from "../../agents/registry.js";
 import { Conversation, runIn } from "../../conversation.js";
 import { CONFLICT_NOTE, RULES_TOOL_NOTE } from "../../rules/rules.js";
+
+// An approval given in auto mode is written to the session file: in this process the append is a no-op.
+fs.appendFileSync = () => {};
+syncBuiltinESMExports();
 
 // The workspace is fixed when paths.ts is imported: change directory before loading the tools.
 const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mikrobo-tools-")));
@@ -54,6 +59,7 @@ test("read_file: a file without rules, or outside the workspace, stays as is", a
   fs.mkdirSync(path.dirname(outside), { recursive: true });
   fs.writeFileSync(path.join(path.dirname(outside), "MIKROBO.md"), "OUTSIDE");
   fs.writeFileSync(outside, "hello");
+  c.autoMode = "read"; // a read outside the workspace needs approval: here it is given without asking
   assert.equal(await call(c, "read_file", { path: outside }), "hello");
 });
 

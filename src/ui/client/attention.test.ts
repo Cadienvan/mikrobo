@@ -4,7 +4,7 @@ import type { TabInfo } from "./protocol.js";
 import { attentionSummary, documentTitle, emptyAlertMemory, newAlerts, nextUnread, tabAttention, totalPending } from "./attention.js";
 
 const tab = (id: string, extra: Partial<TabInfo> = {}): TabInfo => ({
-  id, session: "s", title: "", busy: false, pending: 0, approvals: 0, questions: 0, error: null, model: "m", effort: null, tier: null, ...extra,
+  id, session: "s", title: "", busy: false, pending: 0, approvals: 0, questions: 0, error: null, model: "m", effort: null, tier: null, auto: "off", ...extra,
 });
 
 test("tabAttention precedence: needs-you > working > error > unread > idle", () => {

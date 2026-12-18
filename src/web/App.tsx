@@ -55,7 +55,9 @@ export function App() {
   const hideNotice = useCallback(() => setNotice(null), []);
   const signals = useAttentionSignals(server, tab, switchTab);
 
-  const { toBottom } = useStickToBottom(scroller, [state.main, state.partials, state.reasoningPartials, state.mainThinking]);
+  const { toBottom, atBottom } = useStickToBottom(scroller, [state.main, state.partials, state.reasoningPartials, state.mainThinking]);
+  // Another tab is another conversation: it opens at its end.
+  useEffect(() => toBottom(), [tab, toBottom]);
 
   const sidebar = (
     <SidebarContent
@@ -90,6 +92,8 @@ export function App() {
             <section aria-label="Conversation" className="flex min-h-0 min-w-0 flex-1 flex-col">
               <ChatView
                 scroller={scroller}
+                atBottom={atBottom}
+                onJumpToBottom={toBottom}
                 items={state.main}
                 partial={state.partials[MAIN]}
                 reasoning={state.reasoningPartials[MAIN]}

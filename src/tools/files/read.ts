@@ -1,5 +1,6 @@
 import * as fs from "node:fs/promises";
 import { defineTool } from "#tools/models.js";
+import { authorize, denial } from "#permissions.js";
 import { assertNotUserFolder, resolvePath } from "./paths.js";
 import { withRules } from "../../rules/context.js";
 import { RULES_TOOL_NOTE } from "../../rules/rules.js";
@@ -10,7 +11,7 @@ const MAX_CHARS = 40_000;
 export default defineTool({
   name: "read_file",
   description:
-    "Reads a text file (path relative to the workspace). Returns up to 500 lines at a time: " +
+    "Reads a text file (path relative to the workspace; outside it the user must approve). Returns up to 500 lines at a time: " +
     "use offset and limit to read further. " + RULES_TOOL_NOTE,
   parameters: {
     properties: {
@@ -20,9 +21,11 @@ export default defineTool({
     },
     required: ["path"],
   },
-  exec: async ({ path, offset, limit }, { agentId }) => {
+  exec: async ({ path, offset, limit }, { agentId, signal }) => {
     const target = resolvePath(path);
     await assertNotUserFolder(target);
+    const decision = await authorize({ agentId, signal, action: "read", tool: "read_file", path });
+    if (!decision.allow) return denial(decision);
     const lines = (await fs.readFile(target, "utf-8")).split("\n");
     const start = Math.max(1, offset ?? 1);
     const end = Math.min(lines.length, start - 1 + Math.max(1, limit ?? DEFAULT_LIMIT));

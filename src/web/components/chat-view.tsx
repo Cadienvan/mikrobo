@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { ArrowDownIcon } from "lucide-react";
 import { groupRuns } from "@client/chains.js";
 import { FIRST_ROWS, MORE_ROWS, firstShownRow, nearestMark, placeMarks, startToReach, userMarks, type PlacedMark } from "@client/scrubber.js";
 import type { TimelineItem } from "@client/session-state.js";
@@ -13,6 +14,8 @@ const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce
 
 type Props = {
   scroller: RefObject<HTMLDivElement | null>;
+  atBottom: boolean;
+  onJumpToBottom: () => void;
   items: TimelineItem[];
   partial?: string;
   reasoning?: string;
@@ -23,7 +26,7 @@ type Props = {
 
 // The main conversation: only the newest rows are on the page, older ones arrive while scrolling up.
 // Along the right edge, the user's messages: hovering near it or scrolling shows their first words, a click goes there.
-export function ChatView({ scroller, items, partial, reasoning, thinking, thinkingSince, empty }: Props) {
+export function ChatView({ scroller, atBottom, onJumpToBottom, items, partial, reasoning, thinking, thinkingSince, empty }: Props) {
   const rows = useMemo(() => groupRuns(items), [items]);
   // The first row on the page: set when the conversation arrives, moved up while scrolling up or going to a message.
   const [start, setStart] = useState<number | null>(null);
@@ -96,6 +99,16 @@ export function ChatView({ scroller, items, partial, reasoning, thinking, thinki
         </div>
       </div>
       <Scrubber scroller={scroller} rows={rows} onGo={goTo} />
+      {!atBottom && (
+        <button
+          type="button"
+          onClick={onJumpToBottom}
+          className="absolute bottom-3 left-1/2 flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full border bg-card px-3 text-xs font-medium text-muted-foreground shadow-sm hover:text-foreground"
+        >
+          <ArrowDownIcon className="size-3.5" />
+          Jump to bottom
+        </button>
+      )}
     </div>
   );
 }

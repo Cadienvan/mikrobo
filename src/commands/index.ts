@@ -1,6 +1,7 @@
 import { Command, CommandContext } from "./models.js";
 import { model, effort } from "./model.js";
 import { agents } from "./agents.js";
+import { auto } from "./auto.js";
 import { analyticsCommand } from "./analytics.js";
 import { tabs } from "./tabs.js";
 import { context } from "./context.js";
@@ -29,6 +30,7 @@ register(clear);
 register(schedule);
 register(context);
 register(network);
+register(auto);
 register(skills);
 register(mcpCommand);
 register(rulesCommand);

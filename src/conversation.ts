@@ -50,6 +50,9 @@ export const SYSTEM_PROMPT =
 
 const TITLE_CHARS = 24;
 
+// Approvals given without asking, for one tab: "read" for what only reads, "yolo" for writes and runs too.
+export type AutoMode = "off" | "read" | "yolo";
+
 // A schedule run in progress in the tab.
 export type ScheduledRun = {
   autoDestroy: boolean;
@@ -76,6 +79,7 @@ export class Conversation {
   controller = new AbortController();
   closed = false;
   alwaysAllowed = new Set<string>(); // actions approved with "always", for this session
+  autoMode: AutoMode = "off";
   mcpEnabled = new Map<string, McpToolInfo[]>(); // MCP servers enabled in this tab, with their tools at the time of enabling
   rulesSeen = new Set<string>(); // subfolder rules already shown to main in this session
   turn: AbortController | null = null; // the main agent's turn in progress, if any

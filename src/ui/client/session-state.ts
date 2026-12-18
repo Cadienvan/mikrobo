@@ -295,6 +295,7 @@ export function normalizeTab(tab: Partial<TabInfo> & { id: string }): TabInfo {
     model: tab.model ?? "",
     effort: tab.effort ?? null,
     tier: tab.tier ?? null,
+    auto: tab.auto ?? "off",
   };
 }
 
