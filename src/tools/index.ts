@@ -7,6 +7,8 @@ import question from './question/index.js';
 import runCode from './run-code/index.js';
 import skill from './skill/index.js';
 import skillCreate from './skill/create.js';
+import skillDelete from './skill/delete.js';
+import skillUpdate from './skill/update.js';
 import sleep from './sleep/index.js';
 import todo from './todo/index.js';
 import webFetch from './web-fetch/index.js';
@@ -20,6 +22,8 @@ export default {
   todo_set: todo,
   skill_load: skill,
   skill_create: skillCreate,
+  skill_update: skillUpdate,
+  skill_delete: skillDelete,
   question,
   web_fetch: webFetch,
   ...agents,

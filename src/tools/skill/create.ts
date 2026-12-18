@@ -9,6 +9,7 @@ export default defineTool({
   name: "skill_create",
   description:
     "Creates a skill: reusable instructions for a kind of task, which skill_load loads later. " +
+    "Only for a skill that does not exist yet: to change an existing one use skill_update, to remove one skill_delete. " +
     "Always use this to make a skill: a skill is a folder with one SKILL.md file, never a script or any other file, and this writes it in the right place and format. " +
     "The user must approve it. The skill is available at once, and appears in the list of skills with its description.",
   parameters: {

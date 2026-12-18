@@ -22,6 +22,8 @@ test("describeTool labels", () => {
     ["agent_kill", { id: "a1" }, "Stop a1"],
     ["agent_list", {}, "List agents"],
     ["skill_create", { name: "notes" }, "Create skill notes"],
+    ["skill_update", { name: "notes" }, "Update skill notes"],
+    ["skill_delete", { name: "notes" }, "Delete skill notes"],
     ["web_fetch", { url: "https://x" }, "Web: https://x"],
     ["question", { text: "why?" }, "Question: why?"],
     ["sleep", { seconds: 5 }, "Sleep 5s"],

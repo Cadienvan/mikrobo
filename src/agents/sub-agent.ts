@@ -17,10 +17,15 @@ const SYSTEM_PROMPT =
   "You work in the background: the user talks only to main. " +
   "bash and run_code run in a sandbox. Only if a command fails with \"Operation not permitted\" because of it and the command is really needed, " +
   "retry it with unsandboxed true and a reason: the user is asked to approve that run. Never start unsandboxed. " +
-  "If you lack a decision that belongs to the user and changes your work, ask for it with question, proposing the answer you recommend.";
+  "Do what the task says, with the tools it names: if it asks to change something that exists, change it, do not make a new one. " +
+  "If a decision you lack really changes your work, ask main with agent_send (to: \"main\", wait_reply true): main knows what the user asked. " +
+  "Do not ask to confirm what the task already says.";
+
+// Questions go to main, which has the user's words: a sub-agent asking the user directly asked what was already settled.
+const NOT_FOR_SUB_AGENTS = [...AGENT_TOOLS_FOR_MAIN, "question"];
 
 function subAgentTools(): Record<string, AgentTool> {
-  return Object.fromEntries(Object.entries(tools).filter(([name]) => !AGENT_TOOLS_FOR_MAIN.includes(name)));
+  return Object.fromEntries(Object.entries(tools).filter(([name]) => !NOT_FOR_SUB_AGENTS.includes(name)));
 }
 
 // Delivering closes the agent: from here on only agent_reopen, called by main, can put it back to work.

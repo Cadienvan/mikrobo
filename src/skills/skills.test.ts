@@ -6,6 +6,10 @@ import * as path from "node:path";
 import {
   MAX_BODY_CHARS,
   createSkill,
+  deleteSkill,
+  findSkill,
+  planSkillUpdate,
+  writeSkillUpdate,
   MAX_DESCRIPTION_CHARS,
   MAX_SKILLS,
   MAX_SUPPORT_FILES,
@@ -204,4 +208,55 @@ test("createSkill refuses a bad name, a missing or long description, no or too l
   createSkill(root, ok);
   assert.throws(() => createSkill(root, { ...ok, instructions: "other" }), /already exists/);
   assert.equal(fs.readFileSync(path.join(root, "a-skill", "SKILL.md"), "utf-8").includes("other"), false, "an existing skill is not replaced");
+});
+
+test("planSkillUpdate changes one passage, keeps the rest and other frontmatter keys, and writes nothing until asked", () => {
+  const user = tempDir();
+  const ws = tempDir();
+  const file = skill(projectSkillsDir(ws), "notes", "name: notes\ndescription: \"Take notes\"\nlicense: MIT", "1. Open the file.\n2. Write a line.");
+  const found = findSkill(user, ws, "notes");
+  const plan = planSkillUpdate(found, { oldText: "Write a line.", newText: "Write two lines." });
+  assert.equal(fs.readFileSync(file, "utf-8").includes("two lines"), false, "planning does not write");
+  writeSkillUpdate(found, plan);
+  const loaded = loadSkill(user, ws, "notes");
+  assert.equal(loaded.body, "1. Open the file.\n2. Write two lines.");
+  assert.equal(loaded.skill.description, "Take notes");
+  assert.equal(parseFrontmatter(fs.readFileSync(file, "utf-8")).meta.license, "MIT");
+});
+
+test("planSkillUpdate replaces the whole instructions or only the description, with the same limits as createSkill", () => {
+  const root = tempDir();
+  createSkill(userSkillsDir(root), { name: "a-skill", description: "old", instructions: "old body" });
+  const found = findSkill(root, tempDir(), "a-skill");
+  assert.equal(planSkillUpdate(found, { instructions: " new body " }).body, "new body");
+  const described = planSkillUpdate(found, { description: 'Use "it"\n now' });
+  assert.deepEqual([described.description, described.body], ['Use "it" now', "old body"]);
+  writeSkillUpdate(found, described);
+  assert.equal(findSkill(root, tempDir(), "a-skill").description, 'Use "it" now');
+  assert.throws(() => planSkillUpdate(found, {}), /Nothing to change/);
+  assert.throws(() => planSkillUpdate(found, { oldText: "missing", newText: "x" }), /not in the skill/);
+  assert.throws(() => planSkillUpdate(found, { oldText: "", newText: "x" }), /old_text is empty/);
+  assert.throws(() => planSkillUpdate(found, { instructions: "a", oldText: "old" }), /not both/);
+  assert.throws(() => planSkillUpdate(found, { instructions: "  " }), /needs instructions/);
+  assert.throws(() => planSkillUpdate(found, { description: "d".repeat(MAX_DESCRIPTION_CHARS + 1) }), /description is/);
+});
+
+test("planSkillUpdate refuses an old_text that appears more than once", () => {
+  const root = tempDir();
+  createSkill(userSkillsDir(root), { name: "twice", description: "d", instructions: "step\nstep" });
+  assert.throws(() => planSkillUpdate(findSkill(root, tempDir(), "twice"), { oldText: "step", newText: "x" }), /appears 2 times/);
+});
+
+test("findSkill picks the project skill on a clash, and deleteSkill removes the folder with its files", () => {
+  const user = tempDir();
+  const ws = tempDir();
+  skill(userSkillsDir(user), "same", "description: user one");
+  skill(projectSkillsDir(ws), "same", "description: project one");
+  put(path.join(projectSkillsDir(ws), "same", "extra", "ref.md"), "x");
+  const found = findSkill(user, ws, "same");
+  assert.equal(found.source, "project");
+  deleteSkill(found);
+  assert.equal(fs.existsSync(path.join(projectSkillsDir(ws), "same")), false);
+  assert.equal(findSkill(user, ws, "same").source, "user", "the user skill shows through once the project one is gone");
+  assert.throws(() => findSkill(user, ws, "nope"), /Unknown skill/);
 });

@@ -148,31 +148,84 @@ export function createSkill(root: string, input: { name: string; description: st
   const description = input.description.replace(/\s+/g, " ").trim();
   const instructions = input.instructions.trim();
   if (!NAME.test(name) || name.length > MAX_NAME_CHARS) throw new Error(`Invalid skill name "${name}": lowercase letters, digits and hyphens, up to ${MAX_NAME_CHARS} characters`);
-  if (!description) throw new Error("The skill needs a description: one line that says when to use it");
-  if (description.length > MAX_DESCRIPTION_CHARS) throw new Error(`The description is ${description.length} characters: up to ${MAX_DESCRIPTION_CHARS}, it is what the list in the prompt shows`);
-  if (!instructions) throw new Error("The skill needs instructions");
-  if (instructions.length > MAX_BODY_CHARS) throw new Error(`The instructions are ${instructions.length} characters: up to ${MAX_BODY_CHARS}. Keep the essentials in the skill`);
+  checkDescription(description);
+  checkInstructions(instructions);
 
   const folder = path.join(root, name);
   if (fs.existsSync(folder)) throw new Error(`The skill "${name}" already exists in ${root}: pick another name`);
   fs.mkdirSync(folder, { recursive: true });
   const file = path.join(folder, "SKILL.md");
-  fs.writeFileSync(file, `---\nname: ${name}\ndescription: "${description}"\n---\n\n${instructions}\n`);
+  fs.writeFileSync(file, skillFile(name, description, instructions));
   return file;
 }
 
 export type LoadedSkill = { skill: Skill; body: string; support: string[] };
 
-export function loadSkill(userRoot: string, workspace: string, name: string): LoadedSkill {
+// The skill in force with that name: the project's one when both exist, as in the list.
+export function findSkill(userRoot: string, workspace: string, name: string): Skill {
   const { skills } = listSkills(userRoot, workspace);
   const skill = skills.find((s) => s.name === name.trim());
-  if (!skill) {
-    throw new Error(
-      skills.length
-        ? `Unknown skill: "${name}". Available: ${skills.map((s) => s.name).join(", ")}`
-        : `Unknown skill: "${name}". No skills are available`,
-    );
+  if (skill) return skill;
+  throw new Error(
+    skills.length
+      ? `Unknown skill: "${name}". Available: ${skills.map((s) => s.name).join(", ")}`
+      : `Unknown skill: "${name}". No skills are available`,
+  );
+}
+
+export type SkillChange = { description?: string; instructions?: string; oldText?: string; newText?: string };
+export type PlannedUpdate = { content: string; description: string; body: string };
+
+const checkDescription = (description: string): void => {
+  if (!description) throw new Error("The skill needs a description: one line that says when to use it");
+  if (description.length > MAX_DESCRIPTION_CHARS) throw new Error(`The description is ${description.length} characters: up to ${MAX_DESCRIPTION_CHARS}, it is what the list in the prompt shows`);
+};
+const checkInstructions = (instructions: string): void => {
+  if (!instructions) throw new Error("The skill needs instructions");
+  if (instructions.length > MAX_BODY_CHARS) throw new Error(`The instructions are ${instructions.length} characters: up to ${MAX_BODY_CHARS}. Keep the essentials in the skill`);
+};
+
+// The loader unquotes "…" without escapes: a value is written as it is, between quotes.
+const skillFile = (name: string, description: string, body: string, extra: Record<string, string> = {}): string => {
+  const others = Object.entries(extra).map(([key, value]) => `${key}: "${value}"\n`).join("");
+  return `---\nname: ${name}\ndescription: "${description}"\n${others}---\n\n${body}\n`;
+};
+
+// Works out the new SKILL.md without writing it: the user approves what will be written.
+// The instructions change either whole (instructions) or in one place (oldText, found exactly once, becomes newText).
+export function planSkillUpdate(skill: Skill, change: SkillChange): PlannedUpdate {
+  const raw = fs.readFileSync(skill.file, "utf-8");
+  const { meta, body: oldBody } = parseFrontmatter(raw);
+  const { name: _name, description: oldDescription, ...extra } = meta;
+  const description = change.description === undefined ? (oldDescription ?? "").trim() : change.description.replace(/\s+/g, " ").trim();
+  let body = oldBody.trim();
+  if (change.instructions !== undefined && change.oldText !== undefined) throw new Error("Give either instructions (the whole new text) or old_text and new_text (one change), not both");
+  if (change.instructions !== undefined) body = change.instructions.trim();
+  else if (change.oldText !== undefined) {
+    if (!change.oldText) throw new Error("old_text is empty: copy the exact text to change from the skill (load it with skill_load)");
+    const count = body.split(change.oldText).length - 1;
+    if (count === 0) throw new Error("old_text is not in the skill's instructions: load the skill with skill_load and copy the text exactly");
+    if (count > 1) throw new Error(`old_text appears ${count} times: include more of the surrounding text so it appears once`);
+    body = body.replace(change.oldText, () => change.newText ?? "").trim();
+  } else if (change.description === undefined) {
+    throw new Error("Nothing to change: give description, instructions, or old_text and new_text");
   }
+  checkDescription(description);
+  checkInstructions(body);
+  return { content: skillFile(skill.name, description, body, extra), description, body };
+}
+
+export function writeSkillUpdate(skill: Skill, plan: PlannedUpdate): void {
+  fs.writeFileSync(skill.file, plan.content);
+}
+
+// Removes the whole skill folder, supporting files included.
+export function deleteSkill(skill: Skill): void {
+  fs.rmSync(skill.dir, { recursive: true, force: true });
+}
+
+export function loadSkill(userRoot: string, workspace: string, name: string): LoadedSkill {
+  const skill = findSkill(userRoot, workspace, name);
   const raw = readHead(skill.file, BODY_BYTES);
   if (raw === null) throw new Error(`Cannot read skill "${skill.name}"`);
   let body = parseFrontmatter(raw).body.trim();

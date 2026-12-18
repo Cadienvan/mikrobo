@@ -11,6 +11,8 @@ export type PermissionRequest = { agentId: string; signal: AbortSignal } & (
   | { action: "unsandboxed"; command: string; reason: string }
   | { action: "web_fetch"; url: string; host: string }
   | { action: "skill_create"; name: string; scope: "project" | "user"; description: string }
+  | { action: "skill_update"; name: string; scope: "project" | "user"; file: string; content: string }
+  | { action: "skill_delete"; name: string; scope: "project" | "user"; folder: string }
   | { action: "mcp"; server: string; tool: string; args: Record<string, unknown> }
 );
 
@@ -78,6 +80,10 @@ async function evaluate(request: PermissionRequest): Promise<Verdict> {
         detail: `${request.description}\nSkills are instructions the model follows whenever it loads them.`,
         allowAlways: false,
       };
+    case "skill_update":
+      return { ask: true, title: `update the ${request.scope} skill "${request.name}"`, detail: `${request.file}\n\n${request.content}`, allowAlways: false };
+    case "skill_delete":
+      return { ask: true, title: `delete the ${request.scope} skill "${request.name}"`, detail: `${request.folder} and everything in it`, allowAlways: false };
     case "mcp": {
       const args = JSON.stringify(request.args ?? {}, null, 2);
       const detail = args.length > MCP_DETAIL_CHARS ? `${args.slice(0, MCP_DETAIL_CHARS)}\n[…]` : args;
