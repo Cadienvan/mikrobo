@@ -91,9 +91,9 @@ Moving from an earlier version: `mv mikrobo.config.json ~/.mikrobo/config.json` 
 - Git, read only: `git_status`, `git_diff`, `git_log`
 - `bash` and `run_code` (node scripts and npm scripts), sandboxed, every call approved
 - `web_fetch`, approved per domain, public addresses only
-- `question`: the agent asks you something and waits
+- `question`: the agent asks you something and waits (main only: a sub-agent's questions go to main, which answers from what you already said or asks you)
 - `todo_set`: a per-agent task list with a progress bar in the page
-- `skill_load`, `skill_create` (writes a `SKILL.md` in the right place after your approval), `sleep`
+- `skill_load`, `skill_create` (writes a `SKILL.md` in the right place after your approval), `skill_update` (changes one passage, the whole instructions or the description of an existing skill, after your approval), `skill_delete`, `sleep`
 - Sub-agents: `agent_spawn`, `agent_send`, `agent_list`, `agent_reopen`, `agent_kill`, each on the model of the tier the main agent picks
 
 **Commands** (type `/help` in the page): `/model`, `/effort`, `/agents`, `/tabs`, `/session`, `/schedule`, `/context`, `/network`, `/skills`, `/mcp`, `/rules`, `/analytics`.
@@ -101,7 +101,9 @@ Moving from an earlier version: `mv mikrobo.config.json ~/.mikrobo/config.json` 
 **Other pieces**
 
 - **Tabs**: parallel conversations, each with its own loop, approvals and sub-agents.
-- **Sessions**: every conversation is a JSONL log you can reopen.
+- **Sessions**: every conversation is a JSONL log you can reopen. The sidebar lists under "Previous" the sessions of the last 7 days that no tab shows.
+- **Long conversations**: the page holds the newest part and loads older parts while you scroll up. Hovering near the right edge (or scrolling) shows the first words of your messages: click one to go there.
+- **@ mentions**: typing `@` in the message box suggests the workspace's files; the paths you mention are pointed out to the model.
 - **Schedules**: `/schedule` runs a prompt on a cron, an interval (`5m`, `3h`, `2mo`) or at a date, in a new tab, as long as MIKROBO is running in that folder.
 - **Analytics**: `/analytics` shows tokens (input, output) and tool calls per folder and session, with `--from` / `--to` day filters; `/analytics on|off` turns collection on (default) or off. Stored in `data/analytics.db` (SQLite): only names and counts, never prompts or results. Cached tokens are not shown separately: for providers that report them, they are counted in the input. The page has an Analytics button with the same data.
 - **Rules**: `MIKROBO.md` files (falling back to `AGENTS.md`, then `CLAUDE.md`) at three levels: install folder, project, subfolder. Subfolder rules are shown the first time the agent touches that folder. The more specific rule wins.

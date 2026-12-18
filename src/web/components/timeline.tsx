@@ -173,19 +173,27 @@ function RunView({ run, live }: { run: Run; live: Live | null }) {
   );
 }
 
-type Props = { items: TimelineItem[]; partial?: string; reasoning?: string; thinking: boolean; thinkingSince?: string | null };
+type LiveProps = { partial?: string; reasoning?: string; thinking: boolean; thinkingSince?: string | null };
+type RowsProps = LiveProps & { rows: (TimelineItem | Run)[]; from: number };
 
-export function Timeline({ items, partial, reasoning, thinking, thinkingSince }: Props) {
+export function Timeline({ items, ...live }: LiveProps & { items: TimelineItem[] }) {
   const rows = useMemo(() => groupRuns(items), [items]);
+  return <TimelineRows rows={rows} from={0} {...live} />;
+}
+
+// Only the rows from "from" on are on the page; each carries its index, for the scrubber to find it.
+export function TimelineRows({ rows, from, partial, reasoning, thinking, thinkingSince }: RowsProps) {
   const live: Live | null = thinking && !partial ? { reasoning: reasoning ?? "", since: thinkingSince } : null;
   const lastRow = rows[rows.length - 1];
   // Thinking after tool calls belongs to them: it is shown inside their block, where its result will go.
   const liveInRun = live !== null && lastRow?.kind === "run";
   return (
     <>
-      {rows.map((row) =>
-        row.kind === "run" ? <RunView key={`run-${row.id}`} run={row} live={liveInRun && row === lastRow ? live : null} /> : <ItemView key={row.id} item={row} />,
-      )}
+      {rows.slice(from).map((row, k) => (
+        <div key={row.kind === "run" ? `run-${row.id}` : row.id} data-row={from + k} className="flex flex-col gap-[inherit]">
+          {row.kind === "run" ? <RunView run={row} live={liveInRun && row === lastRow ? live : null} /> : <ItemView item={row} />}
+        </div>
+      ))}
       {live && !liveInRun && <LiveReasoning live={live} />}
       {partial && <Markdown text={partial} />}
     </>

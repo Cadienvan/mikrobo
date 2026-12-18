@@ -9,7 +9,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SidebarContent, type DialogName } from "@/components/sidebar";
 import { Header } from "@/components/header";
-import { Timeline, Welcome } from "@/components/timeline";
+import { Welcome } from "@/components/timeline";
+import { ChatView } from "@/components/chat-view";
 import { Composer } from "@/components/composer";
 import { Notice, type NoticeData } from "@/components/notice";
 import { Asks, goToAsk } from "@/components/asks";
@@ -86,12 +87,15 @@ export function App() {
           <Header state={state} activeTab={tab} status={status} anyoneWaiting={othersWaiting} onMenu={() => setDrawer(true)} onGoToAsk={() => goToAsk()} />
           <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
             <section aria-label="Conversation" className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
-                <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pt-7 pb-3 lg:px-6">
-                  {state.loaded && !state.main.length && !state.mainThinking && <Welcome />}
-                  <Timeline items={state.main} partial={state.partials[MAIN]} reasoning={state.reasoningPartials[MAIN]} thinking={state.mainThinking} thinkingSince={state.mainThinkingSince} />
-                </div>
-              </div>
+              <ChatView
+                scroller={scroller}
+                items={state.main}
+                partial={state.partials[MAIN]}
+                reasoning={state.reasoningPartials[MAIN]}
+                thinking={state.mainThinking}
+                thinkingSince={state.mainThinkingSince}
+                empty={state.loaded && !state.main.length && !state.mainThinking && <Welcome />}
+              />
               <div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-4 lg:px-6">
                 {(approvals.length > 0 || questions.length > 0) && (
                   <div className="mb-3 max-h-[45vh] overflow-y-auto p-1">
