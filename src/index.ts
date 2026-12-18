@@ -9,6 +9,7 @@ import { MAIN_AGENT_ID, POLL_INTERVAL_MS } from "./agents/constants.js";
 import { toConversationMessage } from "./agents/mailbox.js";
 import { drainMainInbox } from "./agents/registry.js";
 import { Conversation, SYSTEM_PROMPT, runIn } from "./conversation.js";
+import { withMentions } from "./mentions.js";
 import { loadConfig } from "./config.js";
 import { stateChanged } from "./hub.js";
 import { openConversation, setRunner } from "./lifecycle.js";
@@ -96,7 +97,7 @@ async function runLoop(conversation: Conversation): Promise<void> {
         noteInput(conversation);
         conversation.messages.push(...conversation.notes.splice(0));
         if (!conversation.title) conversation.setTitleFrom(input);
-        conversation.messages.push({ role: "user", content: asSkill ?? input });
+        conversation.messages.push({ role: "user", content: asSkill ?? withMentions(input, WORKSPACE) });
       }
       conversation.messages.push(...received);
 

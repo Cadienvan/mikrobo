@@ -6,10 +6,15 @@ export const FINISHED_STATUSES = ["finished", "error", "killed"];
 export type TimelineItem =
   | { kind: "message"; id: number; role: "user" | "assistant" | "command"; text: string }
   | { kind: "tool"; id: number; name: string; args: Record<string, unknown> | null; raw: string; startedAt: string; ms: number | null; result: { text: string; error: boolean } | null }
-  | { kind: "note"; id: number; text: string }
+  | { kind: "note"; id: number; text: string; tone?: NoteTone }
   | { kind: "message-note"; id: number; label: string; text: string }
   | { kind: "answer"; id: number; agent: string; question: string; text: string; via: string | null }
   | { kind: "reasoning"; id: number; text: string; seconds: number | null };
+
+// What an approval note says happened: a request, or the user's answer to it.
+export type NoteTone = "asked" | "approved" | "denied";
+export const approvalTone = (text: string): NoteTone =>
+  text.startsWith("approved") ? "approved" : text.startsWith("denied") ? "denied" : "asked";
 
 type NewItem = TimelineItem extends infer T ? (T extends unknown ? Omit<T, "id"> : never) : never;
 
@@ -230,7 +235,7 @@ class Draft {
       this.push(owner, { kind: "reasoning", text: e.text, seconds: Number.isFinite(seconds) ? seconds : null });
       return;
     }
-    if (e.kind === "approval") return void this.push(owner, { kind: "note", text: e.text });
+    if (e.kind === "approval") return void this.push(owner, { kind: "note", text: e.text, tone: approvalTone(e.text) });
     if (e.kind === "tool") {
       const call = data.call;
       const args = data.args && typeof data.args === "object" ? (data.args as Record<string, unknown>) : {};

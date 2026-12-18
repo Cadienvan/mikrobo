@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applySuggestion, matches, slashToken } from "./suggest.js";
+import { applyMention, applySuggestion, matchFiles, matches, mentionToken, slashToken } from "./suggest.js";
 import type { Suggestion } from "./protocol.js";
 
 const all: Suggestion[] = [
@@ -37,4 +37,24 @@ test("choosing one replaces the token, adds a space and puts the caret after it,
   const token = slashToken(text, 7)!;
   assert.deepEqual(applySuggestion(text, token, 7, "random-number-skill"), { text: "use /random-number-skill now", caret: 25 });
   assert.deepEqual(applySuggestion("/mo", slashToken("/mo", 3)!, 3, "model"), { text: "/model ", caret: 7 });
+});
+
+test("mentionToken finds the @word at the caret, at the start or after a space only", () => {
+  assert.deepEqual(mentionToken("@sr", 3), { start: 0, query: "sr" });
+  assert.deepEqual(mentionToken("fix @src/A", 10), { start: 4, query: "src/a" });
+  assert.deepEqual(mentionToken("fix @", 5), { start: 4, query: "" });
+  assert.equal(mentionToken("mail@src", 8), null);
+  assert.equal(mentionToken("@src done", 9), null);
+});
+
+test("matchFiles puts names starting with the query before paths containing it", () => {
+  const files = ["src/app.ts", "docs/map.md", "src/web/App.tsx", "README.md"];
+  assert.deepEqual(matchFiles(files, "app"), ["src/app.ts", "src/web/App.tsx"]);
+  assert.deepEqual(matchFiles(files, "a"), ["src/app.ts", "src/web/App.tsx", "docs/map.md", "README.md"]);
+  assert.deepEqual(matchFiles(files, "web/"), ["src/web/App.tsx"]);
+});
+
+test("applyMention replaces the token with the path and a space, keeping the rest", () => {
+  const text = "fix @ap please";
+  assert.deepEqual(applyMention(text, mentionToken(text, 7)!, 7, "src/app.ts"), { text: "fix @src/app.ts please", caret: 16 });
 });

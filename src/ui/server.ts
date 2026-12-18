@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as http from "node:http";
+import * as os from "node:os";
 import { fileURLToPath } from "node:url";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { AddressInfo } from "node:net";
@@ -24,6 +25,7 @@ import { analytics } from "../analytics/store.js";
 import { schedules } from "../schedules/store.js";
 import { WORKSPACE } from "../tools/files/paths.js";
 import { USER_DIR } from "../user-dir.js";
+import { workspaceFiles } from "../mentions.js";
 import { pushWebInput } from "./inbox.js";
 import { serveStatic } from "./static.js";
 import { tabView } from "./tab-view.js";
@@ -44,6 +46,7 @@ function readState(conversation: Conversation) {
   return {
     type: "state",
     workspace: WORKSPACE,
+    home: os.homedir(),
     tabs: [...conversations.values()].map((c) => tabView(c, tiers)),
     network: isNetworkOn(),
     setupNeeded: needsSetup(loadConfig()),
@@ -284,6 +287,9 @@ export async function startUi(): Promise<{ url: string; close: () => Promise<voi
         }
         if (req.method === "GET" && url.pathname === "/api/suggestions") {
           return json(200, suggestions(USER_DIR, WORKSPACE));
+        }
+        if (req.method === "GET" && url.pathname === "/api/files") {
+          return json(200, workspaceFiles(WORKSPACE, USER_DIR));
         }
         if (req.method === "GET" && url.pathname === "/api/config") {
           return json(200, await readConfig());

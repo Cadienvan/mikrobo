@@ -176,6 +176,7 @@ test("state normalizes tabs from an older server", () => {
   const s = run({
     type: "state",
     workspace: "/w",
+    home: "/h",
     tabs: [{ id: "t1", session: "s", title: "", busy: false, pending: 2, model: "m", effort: null, tier: null } as never],
     network: false, setupNeeded: false,
     context: { used: 1, total: 2, estimated: false },
@@ -199,4 +200,9 @@ test("a tool call keeps when it started and how long it took, from its own call 
   assert.deepEqual([bash.startedAt, bash.ms, read.ms], ["2026-01-01T00:00:00.000Z", 12000, 500]);
   const pending = run(ev("main", "tool", "bash", { data: { call: "c9", args: {} } })).main[0];
   assert.ok(pending.kind === "tool" && pending.ms === null);
+});
+
+test("approval notes say whether the request was asked, approved or denied", () => {
+  const s = run(ev("main", "approval", "asks for approval: run code"), ev("main", "approval", "approved (always)"), ev("main", "approval", "denied"));
+  assert.deepEqual(s.main.map((i) => i.kind === "note" && i.tone), ["asked", "approved", "denied"]);
 });

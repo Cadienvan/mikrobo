@@ -1,12 +1,64 @@
-import type { ReactNode } from "react";
-import { CalendarClockIcon, ChartColumnIcon, HistoryIcon, ServerIcon, SlidersHorizontalIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { CalendarClockIcon, ChevronRightIcon, ChartColumnIcon, HistoryIcon, ServerIcon, SlidersHorizontalIcon, SquarePenIcon, XIcon } from "lucide-react";
 import { tabAttention } from "@client/attention.js";
-import type { TabInfo } from "@client/protocol.js";
-import { api } from "@/lib/api";
+import { PREVIOUS_DAYS, dayLabel, previousSessions } from "@client/previous.js";
+import type { SessionsReply, SessionSummary, TabInfo } from "@client/protocol.js";
+import { api, safeApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { AttentionIcon } from "./attention-icon";
 import { IconAction } from "./icon-action";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+
+// The sessions of the last week that no tab shows. Read again whenever the tabs change: closing one moves it here,
+// a turn that ends makes it the newest.
+function usePrevious(tabs: TabInfo[]): SessionSummary[] {
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const key = tabs.map((t) => `${t.id}:${t.session}:${t.busy}`).join(",");
+  useEffect(() => {
+    let live = true;
+    safeApi<SessionsReply>("/api/sessions").then((r) => live && !r.error && setSessions(previousSessions(r.sessions, Date.now())));
+    return () => void (live = false);
+  }, [key]);
+  return sessions;
+}
+
+function Previous({ tabs, onSwitch }: { tabs: TabInfo[]; onSwitch: (id: string) => void }) {
+  const sessions = usePrevious(tabs);
+  const [open, setOpen] = useState(true);
+  if (!sessions.length) return null;
+  const reopen = async (session: string) => {
+    const r = await api<{ tab?: string }>("/api/tabs/new", { session }).catch(() => null);
+    if (r?.tab) onSwitch(r.tab);
+  };
+  const now = Date.now();
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className="flex min-h-0 flex-col gap-1">
+      <CollapsibleTrigger className="flex items-center gap-1 px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase hover:text-foreground">
+        <ChevronRightIcon className={cn("size-3.5 transition-transform", open && "rotate-90")} aria-hidden />
+        Previous
+        <span className="font-normal normal-case">· last {PREVIOUS_DAYS} days</span>
+      </CollapsibleTrigger>
+      <CollapsibleContent asChild>
+        <ul aria-label="Previous sessions" className="-mx-1 flex max-h-[40vh] flex-col gap-0.5 overflow-y-auto px-1">
+          {sessions.map((s) => (
+            <li key={s.id}>
+              <button
+                type="button"
+                onClick={() => reopen(s.id)}
+                title={`Open session ${s.id} in a new tab · ${s.turns} turns`}
+                className="flex w-full min-w-0 flex-col rounded-lg px-2.5 py-1.5 text-left hover:bg-accent/60"
+              >
+                <span className="truncate text-[13px]">{s.preview}</span>
+                <span className="text-[11px] text-muted-foreground">{dayLabel(s.updatedAt, now)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
 
 export type DialogName = "history" | "schedules" | "analytics" | "models" | "setup";
 
@@ -34,7 +86,7 @@ export function SidebarContent({ tabs, activeTab, unread, onSwitch, onDialog, ex
         </IconAction>
       </div>
 
-      <ul className="-mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1 py-1">
+      <ul className="-mx-1 flex min-h-0 shrink-0 flex-col gap-1 overflow-y-auto px-1 py-1 max-h-[45vh]">
         {tabs.map((t) => {
           const attention = tabAttention(t, unread.has(t.id));
           const needsYou = attention.state === "needs-you";
@@ -84,6 +136,9 @@ export function SidebarContent({ tabs, activeTab, unread, onSwitch, onDialog, ex
           );
         })}
       </ul>
+
+      <Previous tabs={tabs} onSwitch={onSwitch} />
+      <span className="flex-1" />
 
       <div className="flex items-center gap-1 border-t pt-3">
         <IconAction label="Session history" onClick={() => onDialog("history")}><HistoryIcon className="size-[18px]" /></IconAction>

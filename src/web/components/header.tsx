@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PanelLeftIcon, WifiIcon, WifiOffIcon } from "lucide-react";
 import { attentionSummary } from "@client/attention.js";
+import { tildePath } from "@client/paths.js";
 import type { SessionState } from "@client/session-state.js";
 import { api, type StreamStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -24,7 +25,7 @@ export function Header({ state, activeTab, status, anyoneWaiting, onMenu, onGoTo
   const [copied, setCopied] = useState(false);
   const tab = server?.tabs.find((t) => t.id === activeTab);
   const workspace = server?.workspace ?? "";
-  const name = workspace.split("/").filter(Boolean).pop() || workspace;
+  const shown = tildePath(workspace, server?.home ?? "");
   const summary = server ? attentionSummary(server.pending.length, server.questions.length) : null;
   const ctx = server?.context;
   const ratio = ctx ? Math.min(ctx.used / ctx.total, 1) : 0;
@@ -41,7 +42,10 @@ export function Header({ state, activeTab, status, anyoneWaiting, onMenu, onGoTo
         <PanelLeftIcon className="size-[18px]" />
         {anyoneWaiting && <span className="absolute top-1.5 right-1.5 size-2.5 animate-blink rounded-full bg-attention" />}
       </IconAction>
-      <span className="max-w-[28ch] truncate font-mono text-[13px] font-medium" title={`Workspace: ${workspace}`}>{name}</span>
+      {/* A long path loses its beginning, not the folder's name: the ellipsis goes on the left. */}
+      <span className="max-w-[48ch] min-w-0 truncate text-left font-mono text-[13px] font-medium [direction:rtl]" title={`Workspace: ${workspace}`}>
+        <bdi>{shown}</bdi>
+      </span>
       <button type="button" onClick={copySession} title="Copy the session ID" className="hidden text-xs text-muted-foreground hover:text-foreground sm:inline">
         session <code className="font-mono">{copied ? "copied" : state.session ?? "…"}</code>
       </button>

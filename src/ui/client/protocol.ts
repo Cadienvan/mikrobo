@@ -50,6 +50,7 @@ export type ContextUsage = { used: number; total: number; estimated: boolean };
 export type StateMessage = {
   type: "state";
   workspace: string;
+  home: string;
   tabs: TabInfo[];
   network: boolean;
   setupNeeded: boolean;
@@ -79,7 +80,7 @@ export type TodoItem = { text: string; status: "pending" | "doing" | "done" };
 
 export type InputReply = { ok?: boolean; notice?: string; failed?: boolean; error?: string };
 
-export type SessionSummary = { id: string; startedAt: string; turns: number; preview: string; openIn: string | null };
+export type SessionSummary = { id: string; startedAt: string; turns: number; preview: string; updatedAt: number; openIn: string | null };
 export type SessionsReply = { current: string; sessions: SessionSummary[] };
 
 export type ModelInfo = { name: string; provider?: string; issue?: string };

@@ -27,3 +27,27 @@ export function applySuggestion(text: string, token: SlashToken, caret: number, 
   const rest = text.slice(caret).replace(/^ /, "");
   return { text: text.slice(0, token.start) + inserted + rest, caret: token.start + inserted.length };
 }
+
+export type MentionToken = { start: number; query: string };
+
+// The "@path" the caret is at the end of, where it starts after a space or at the beginning.
+export function mentionToken(text: string, caret: number): MentionToken | null {
+  const before = text.slice(0, caret);
+  const match = before.match(/(^|\s)@([^\s@]*)$/);
+  if (!match) return null;
+  return { start: before.length - match[2].length - 1, query: match[2].toLowerCase() };
+}
+
+// Files whose name starts with what was typed come first, then those whose path contains it.
+export function matchFiles(files: string[], query: string): string[] {
+  const name = (file: string) => file.slice(file.lastIndexOf("/") + 1).toLowerCase();
+  const starts = files.filter((f) => name(f).startsWith(query));
+  const contains = files.filter((f) => !name(f).startsWith(query) && f.toLowerCase().includes(query));
+  return [...starts, ...contains].slice(0, LIMIT);
+}
+
+export function applyMention(text: string, token: MentionToken, caret: number, file: string): { text: string; caret: number } {
+  const inserted = `@${file} `;
+  const rest = text.slice(caret).replace(/^ /, "");
+  return { text: text.slice(0, token.start) + inserted + rest, caret: token.start + inserted.length };
+}

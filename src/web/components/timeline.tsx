@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDownIcon, ChevronRightIcon, ListChecksIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, ListChecksIcon, Loader2Icon, ShieldCheckIcon, ShieldXIcon, TriangleAlertIcon } from "lucide-react";
 import { formatDuration, groupRuns, type Chain, type Run } from "@client/chains.js";
 import { describeTool } from "@client/tools.js";
 import type { TimelineItem } from "@client/session-state.js";
@@ -57,12 +57,14 @@ export const ItemView = memo(function ItemView({ item }: { item: TimelineItem })
       return <AssistantText text={item.text} muted={item.role === "command"} />;
     case "tool":
       return <ToolCard item={item} />;
-    case "note":
+    case "note": {
+      const Icon = item.tone === "approved" ? ShieldCheckIcon : item.tone === "denied" ? ShieldXIcon : TriangleAlertIcon;
       return (
         <p className="m-0 flex items-center gap-1.5 text-[13px] text-muted-foreground">
-          <TriangleAlertIcon className="size-3.5" aria-hidden /> {item.text}
+          <Icon className={cn("size-3.5", item.tone === "approved" && "text-success", item.tone === "denied" && "text-destructive")} aria-hidden /> {item.text}
         </p>
       );
+    }
     case "message-note":
       return <MessageNote label={item.label} text={item.text} />;
     case "answer":
