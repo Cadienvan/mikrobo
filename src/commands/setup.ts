@@ -64,10 +64,10 @@ export const setup: Command = {
 export const provider: Command = {
   name: "provider",
   description: "List, add or drop model providers (Ollama, OpenAI- and Anthropic-compatible servers)",
-  usage: "/provider [add <name> <type> [--url <address>] [--key-env <VARIABLE>] [--models a,b] | remove <name>]",
+  usage: "/provider [add <name> <type> [--url <address>] [--key-env <VARIABLE>] [--models a,b] [--context <tokens>] | remove <name>]",
   details: [
     "`/provider`: the configured providers and whether they answer",
-    `\`/provider add <name> <${SUPPORTED_TYPES.join("|")}>\`: \`--url\` is the server's address (the usual one if left out), \`--key-env\` the environment variable that holds its API key, \`--models\` the models to offer when the server cannot list them`,
+    `\`/provider add <name> <${SUPPORTED_TYPES.join("|")}>\`: \`--url\` is the server's address (the usual one if left out), \`--key-env\` the environment variable that holds its API key, \`--models\` the models to offer when the server cannot list them, \`--context\` the tokens the model takes (for the usage bar, default 131072)`,
     "keys are not typed in the chat (the page keeps a conversation's text): use `--key-env`, or the setup page for a key saved in the config file",
     "`/provider remove <name>`: only when no tier uses one of its models",
   ],
@@ -79,9 +79,9 @@ export const provider: Command = {
 
     if (action === "add") {
       const [id, type] = rest;
-      if (!id || !type || rest.length > 2) throw new Error(`Use \`/provider add <name> <${SUPPORTED_TYPES.join("|")}> [--url <address>] [--key-env <VARIABLE>] [--models a,b]\`.`);
+      if (!id || !type || rest.length > 2) throw new Error(`Use \`/provider add <name> <${SUPPORTED_TYPES.join("|")}> [--url <address>] [--key-env <VARIABLE>] [--models a,b] [--context <tokens>]\`.`);
       if (flags.has("key")) throw new Error("A key is not typed in the chat: it would stay in the page's history. Put it in an environment variable and use `--key-env <VARIABLE>`, or use the setup page.");
-      saveProvider({ id, type, baseUrl: flags.get("url"), apiKeyEnv: flags.get("key-env"), models: flags.get("models")?.split(",") });
+      saveProvider({ id, type, baseUrl: flags.get("url"), apiKeyEnv: flags.get("key-env"), models: flags.get("models")?.split(","), contextWindow: flags.has("context") ? Number(flags.get("context")) : undefined });
       const view = (await describeSetup()).providers.find((p) => p.id === id);
       return `Provider ${id} saved.\n${view ? providerLine(view) : ""}`;
     }

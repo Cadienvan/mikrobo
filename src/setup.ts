@@ -16,6 +16,7 @@ export type ProviderInput = {
   apiKey?: string; // the key itself, saved in the config file
   apiKeyEnv?: string; // or the name of the environment variable that holds it
   models?: string[];
+  contextWindow?: number; // tokens the model takes; only the page's usage bar reads it
 };
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -39,9 +40,9 @@ export function saveProvider(input: ProviderInput, file = CONFIG_FILE): Provider
     ...(input.baseUrl?.trim() ? { baseUrl: input.baseUrl.trim() } : {}),
     ...(apiKey ? { apiKey } : apiKeyEnv ? { apiKey: { env: apiKeyEnv } } : keep !== undefined ? { apiKey: keep } : {}),
     ...(models.length ? { models } : {}),
-    ...(previous?.contextWindow && previous.type === type ? { contextWindow: previous.contextWindow } : {}),
+    ...(input.contextWindow !== undefined ? { contextWindow: input.contextWindow } : previous?.contextWindow && previous.type === type ? { contextWindow: previous.contextWindow } : {}),
   });
-  if (!config) throw new Error("Invalid provider settings: the address must be an http or https URL.");
+  if (!config) throw new Error("Invalid provider settings: the address must be an http or https URL, the context window a whole number of tokens.");
   setProviderConfig(id, config, file);
   return config;
 }

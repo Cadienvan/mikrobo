@@ -1,6 +1,15 @@
 {
+  "providers": {
+    "ollama": { "type": "ollama" },
+    "cloud": {
+      "type": "openai",
+      "baseUrl": "https://api.openai.com/v1",
+      "apiKey": { "env": "OPENAI_API_KEY" },
+      "models": ["model-for-complex-tasks", "model-for-ordinary-tasks"]
+    }
+  },
   "models": {
-    "high": { "provider": "ollama", "model": "model-for-complex-tasks", "effort": "high" },
+    "high": { "provider": "cloud", "model": "model-for-complex-tasks", "effort": "high" },
     "medium": { "provider": "ollama", "model": "model-for-ordinary-tasks", "effort": "medium" },
     "low": { "provider": "ollama", "model": "model-for-mechanical-tasks", "effort": "off" }
   },

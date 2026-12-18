@@ -49,7 +49,7 @@ test("before the first setup the page is told one is needed, and what could be u
   assert.equal((await stateOf()).setupNeeded, true);
   const { status, body } = await call("/api/setup");
   assert.equal(status, 200);
-  assert.deepEqual([body.needed, body.types, body.suggested], [true, ["ollama"], "ollama/gemma3"]);
+  assert.deepEqual([body.needed, body.types, body.suggested], [true, ["ollama", "openai"], "ollama/gemma3"]);
   assert.deepEqual(body.models.map((m: { name: string }) => m.name), ["ollama/gemma3"]);
 });
 

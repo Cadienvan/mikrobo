@@ -94,7 +94,8 @@ test("describeSetup reports a provider that does not answer, and never shows a k
   const file = fileWith({ providers: { saved: { type: "ollama", baseUrl: url, apiKey: "sk-SECRET" }, viaenv: { type: "ollama", baseUrl: url, apiKey: { env: "MIKROBO_TEST_KEY_NOT_SET" } } } });
   const view = await describeSetup(file);
   assert.equal(view.providers.length, 2);
-  for (const p of view.providers) assert.match(p.error!, new RegExp(`^${p.id}: cannot reach ${url}`));
+  assert.match(view.providers[0].error!, new RegExp(`^saved: cannot reach ${url}`));
+  assert.equal(view.providers[1].error, "viaenv: the environment variable MIKROBO_TEST_KEY_NOT_SET is not set");
   assert.deepEqual(view.providers.map((p) => [p.key, p.keyEnv, p.keyMissing]), [["saved", undefined, undefined], ["env", "MIKROBO_TEST_KEY_NOT_SET", true]]);
   assert.doesNotMatch(JSON.stringify(view), /SECRET/);
   assert.deepEqual(view.problems.map((p) => p.provider).sort(), ["saved", "viaenv"]);
@@ -103,4 +104,13 @@ test("describeSetup reports a provider that does not answer, and never shows a k
 test("a provider on another machine is marked remote", async () => {
   const view = await describeSetup(fileWith({ providers: { gpu: { type: "ollama", baseUrl: "http://gpu-box.invalid:11434" } } }));
   assert.equal(view.providers[0].remote, true);
+});
+
+test("a context window is saved with the provider, kept when editing without it, and refused when it is not a number", () => {
+  const file = fileWith({});
+  saveProvider({ id: "box", type: "openai", baseUrl: "http://box/v1", contextWindow: 32768 }, file);
+  assert.equal(raw(file).providers.box.contextWindow, 32768);
+  saveProvider({ id: "box", type: "openai", baseUrl: "http://box/v1" }, file);
+  assert.equal(raw(file).providers.box.contextWindow, 32768, "editing without a window keeps the one it has");
+  assert.throws(() => saveProvider({ id: "box", type: "openai", contextWindow: -5 }, file), /context window/i);
 });

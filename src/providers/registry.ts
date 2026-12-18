@@ -1,6 +1,7 @@
 import { loadConfig } from "../config.js";
 import { CONFIG_FILE } from "../user-dir.js";
 import { ollamaProvider } from "./ollama.js";
+import { openaiProvider } from "./openai.js";
 import { DEFAULT_PROVIDER, joinRef, splitRef } from "./ref.js";
 import type { Provider, ProviderConfig, ProviderType } from "./types.js";
 
@@ -8,12 +9,14 @@ export type Providers = Map<string, Provider>;
 export type Target = { provider: Provider; model: string; ref: string };
 
 // The types that have an adapter.
-export const SUPPORTED_TYPES: ProviderType[] = ["ollama"];
+export const SUPPORTED_TYPES: ProviderType[] = ["ollama", "openai"];
 
 function build(id: string, config: ProviderConfig): Provider {
   switch (config.type) {
     case "ollama":
       return ollamaProvider(id, config);
+    case "openai":
+      return openaiProvider(id, config);
     default:
       throw new Error(`Provider type not supported: ${config.type}`);
   }

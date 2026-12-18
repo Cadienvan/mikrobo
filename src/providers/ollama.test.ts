@@ -179,3 +179,18 @@ test("a provider on this machine is local, one elsewhere is remote", () => {
   assert.equal(ollamaProvider("b", { baseUrl: "http://localhost:9999" }).remote, false);
   assert.equal(ollamaProvider("c", { baseUrl: "http://gpu-box.lan:11434" }).remote, true);
 });
+
+test("an API key goes out as a bearer token, and no key means no authorization header", async () => {
+  const seen: (string | undefined)[] = [];
+  const server = await fakeServer((req, res) => {
+    seen.push(req.headers.authorization);
+    lines(res, [reply({}, { done: true })]);
+  });
+  try {
+    await collect(ollamaProvider("cloud", { baseUrl: server.url, apiKey: "sk-test" }).chat(base()));
+    await collect(ollamaProvider("local", { baseUrl: server.url }).chat(base()));
+    assert.deepEqual(seen, ["Bearer sk-test", undefined]);
+  } finally {
+    await server.close();
+  }
+});

@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import type { Effort } from "../config.js";
-import { isLocalUrl, request, requestJson, trimSlash } from "./http.js";
+import { bearer, isLocalUrl, request, requestJson, trimSlash } from "./http.js";
 import { readLines } from "./stream.js";
-import type { ChatChunk, ChatRequest, ListedModel, Message, Provider } from "./types.js";
+import type { ChatChunk, ChatRequest, ListedModel, Message, Provider, ProviderConfig } from "./types.js";
 
 export const OLLAMA_URL = "http://127.0.0.1:11434";
 export const NUM_CTX = 131072;
@@ -35,13 +35,15 @@ function toWire(messages: Message[]): unknown[] {
 type Details = { capabilities?: string[]; retired?: boolean };
 const detailsCache = new Map<string, { at: number; details: Details }>();
 
-export function ollamaProvider(id: string, config: { baseUrl?: string } = {}): Provider {
+export function ollamaProvider(id: string, config: Pick<ProviderConfig, "baseUrl" | "apiKey"> = {}): Provider {
   const baseUrl = trimSlash(config.baseUrl ?? OLLAMA_URL);
+  const headers = () => bearer(id, config.apiKey); // a key is only for Ollama behind a gateway, or the cloud
 
   async function* chat({ model, messages, tools, effort, signal }: ChatRequest): AsyncGenerator<ChatChunk> {
     const think = toThink(effort);
     const open = (withThink: typeof think) =>
       request(id, `${baseUrl}/api/chat`, {
+        headers: headers(),
         signal,
         body: {
           model,
@@ -83,7 +85,7 @@ export function ollamaProvider(id: string, config: { baseUrl?: string } = {}): P
 
     let details: Details;
     try {
-      const shown = await requestJson(id, `${baseUrl}/api/show`, { body: { model: name }, signal: AbortSignal.timeout(SHOW_TIMEOUT_MS) });
+      const shown = await requestJson(id, `${baseUrl}/api/show`, { headers: headers(), body: { model: name }, signal: AbortSignal.timeout(SHOW_TIMEOUT_MS) });
       details = { capabilities: shown.capabilities };
     } catch (err: any) {
       if (!/retired/i.test(String(err?.message))) return {};
@@ -109,7 +111,7 @@ export function ollamaProvider(id: string, config: { baseUrl?: string } = {}): P
     authoritativeCatalog: true,
     chat,
     listModels: async (signal) => {
-      const { models } = await requestJson(id, `${baseUrl}/api/tags`, { signal });
+      const { models } = await requestJson(id, `${baseUrl}/api/tags`, { headers: headers(), signal });
       return await Promise.all((models ?? []).map(describe));
     },
   };
