@@ -38,3 +38,13 @@ export const session: Command = {
     return `Recent sessions:\n${rows.join("\n")}\n\nUse \`/session <id>\` to resume one.`;
   },
 };
+
+// The old session leaves the tab: the sidebar then lists it under "Previous", from where it can be reopened.
+export const clear: Command = {
+  name: "clear",
+  description: "Close this session and open a new one in this tab: the old one moves to Previous",
+  async run(_args, { conversation }) {
+    const previous = conversation.sessionId;
+    return `New session: ${startNewSession(conversation)}. The previous one, ${previous}, is under Previous.`;
+  },
+};

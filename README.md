@@ -96,7 +96,7 @@ Moving from an earlier version: `mv mikrobo.config.json ~/.mikrobo/config.json` 
 - `skill_load`, `skill_create` (writes a `SKILL.md` in the right place after your approval), `skill_update` (changes one passage, the whole instructions or the description of an existing skill, after your approval), `skill_delete`, `sleep`
 - Sub-agents: `agent_spawn`, `agent_send`, `agent_list`, `agent_reopen`, `agent_kill`, each on the model of the tier the main agent picks
 
-**Commands** (type `/help` in the page): `/model`, `/effort`, `/agents`, `/tabs`, `/session`, `/schedule`, `/context`, `/network`, `/skills`, `/mcp`, `/rules`, `/analytics`.
+**Commands** (type `/help` in the page): `/model`, `/effort`, `/agents`, `/tabs`, `/session`, `/clear`, `/schedule`, `/context`, `/network`, `/skills`, `/mcp`, `/rules`, `/analytics`.
 
 **Other pieces**
 

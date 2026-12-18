@@ -97,3 +97,14 @@ test("a skill named like a command does not hide the command, and the suggestion
   assert.ok(list.findIndex((s) => s.name === "help") < list.findIndex((s) => s.name === "notes"));
   assert.ok(list.every((s) => s.description));
 });
+
+test("/clear opens a new session in the tab and empties the conversation", async () => {
+  const c = ctx();
+  c.conversation.messages.push({ role: "user", content: "hello" }, { role: "assistant", content: "hi" });
+  const before = c.conversation.messages.length;
+  const reply = await runCommand("/clear", c);
+  assert.notEqual(c.conversation.sessionId, "s");
+  assert.equal(c.conversation.messages.length, before - 2);
+  assert.equal(reply, `New session: ${c.conversation.sessionId}. The previous one, s, is under Previous.`);
+  assert.equal(await runEphemeral("/clear", ctx()), null);
+});
