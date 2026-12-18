@@ -14,13 +14,35 @@ const LIST_LIMIT = 30;
 const PREVIEW_CHARS = 60;
 
 export const sessionFile = (id: string): string => path.join(SESSIONS_DIR, `${id}.jsonl`);
+// Beside the log, the folder the session was opened in: sessions belong to their workspace.
+const metaFile = (id: string): string => path.join(SESSIONS_DIR, `${id}.json`);
 
-export function newSession(): string {
+export function newSession(workspace: string): string {
   fs.mkdirSync(SESSIONS_DIR, { recursive: true });
   const id = randomBytes(4).toString("hex");
   fs.writeFileSync(sessionFile(id), "");
+  fs.writeFileSync(metaFile(id), JSON.stringify({ workspace }));
   return id;
 }
+
+// Sessions saved before the workspace was recorded have none: they belong to no folder.
+function sessionWorkspace(id: string): string | undefined {
+  try {
+    const meta = JSON.parse(fs.readFileSync(metaFile(id), "utf-8"));
+    return typeof meta?.workspace === "string" ? meta.workspace : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const idsIn = (workspace: string): string[] =>
+  fs.existsSync(SESSIONS_DIR)
+    ? fs
+        .readdirSync(SESSIONS_DIR)
+        .filter((f) => f.endsWith(".jsonl"))
+        .map((f) => f.slice(0, -".jsonl".length))
+        .filter((id) => sessionWorkspace(id) === workspace)
+    : [];
 
 function readEvents(id: string): any[] {
   return fs
@@ -34,11 +56,9 @@ function readEvents(id: string): any[] {
 const isMainTurn = (e: any, kind: "user" | "assistant") =>
   e.agent === MAIN_AGENT_ID && e.kind === kind && !(kind === "user" && e.text.startsWith("/"));
 
-export function listSessions(): SessionInfo[] {
-  if (!fs.existsSync(SESSIONS_DIR)) return [];
+export function listSessions(workspace: string): SessionInfo[] {
   const sessions: SessionInfo[] = [];
-  for (const file of fs.readdirSync(SESSIONS_DIR).filter((f) => f.endsWith(".jsonl"))) {
-    const id = file.slice(0, -".jsonl".length);
+  for (const id of idsIn(workspace)) {
     const events = readEvents(id);
     const users = events.filter((e) => isMainTurn(e, "user"));
     if (!users.length) continue;
@@ -58,14 +78,13 @@ export type SavedSession = { id: string; messages: Message[]; config?: ModelConf
 
 // The saved text is what the user saw (no tool calls): resuming restores the dialogue, not the tools' state.
 // It does not switch anyone's session: the caller does.
-export function readSession(prefix: string): SavedSession | string {
-  const matches = fs.existsSync(SESSIONS_DIR)
-    ? fs.readdirSync(SESSIONS_DIR).filter((f) => f.endsWith(".jsonl") && f.startsWith(prefix))
-    : [];
+// Only the workspace's own sessions: one from another folder is not found here.
+export function readSession(prefix: string, workspace: string): SavedSession | string {
+  const matches = idsIn(workspace).filter((id) => id.startsWith(prefix));
   if (!prefix || matches.length === 0) return `Session not found: ${prefix}`;
   if (matches.length > 1) return `Ambiguous ID: ${prefix}`;
 
-  const id = matches[0].slice(0, -".jsonl".length);
+  const id = matches[0];
   const messages: Message[] = [];
   let config: ModelConfig | undefined;
   for (const e of readEvents(id)) {

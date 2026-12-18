@@ -4,6 +4,7 @@ import { canonicalRef, listCatalog, modelIssue } from "./agents/catalog.js";
 import { MAIN_AGENT_ID } from "./agents/constants.js";
 import { killSubAgent } from "./agents/registry.js";
 import { SavedSession, newSession } from "./agents/sessions.js";
+import { WORKSPACE } from "./tools/files/paths.js";
 import { applyTier } from "./agents/model.js";
 import { ModelConfig } from "./config.js";
 import { Conversation, conversations, currentIfAny, runIn } from "./conversation.js";
@@ -29,7 +30,7 @@ export async function resumableConfig(saved: SavedSession): Promise<{ config?: M
 
 // Without its own config, the new tab inherits model and effort from the tab it is opened from.
 export function openConversation(sessionId?: string, history: Message[] = [], config?: ModelConfig): Conversation {
-  const conversation = new Conversation(sessionId ?? newSession());
+  const conversation = new Conversation(sessionId ?? newSession(WORKSPACE));
   const opener = currentIfAny();
   if (config) conversation.setConfig(config);
   else if (opener?.model) {
@@ -84,7 +85,7 @@ export function stopTurn(conversation: Conversation): boolean {
 }
 
 export function startNewSession(conversation: Conversation): string {
-  const id = newSession();
+  const id = newSession(WORKSPACE);
   resetSession(conversation, id, []);
   return id;
 }

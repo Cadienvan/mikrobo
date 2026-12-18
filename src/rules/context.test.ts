@@ -5,7 +5,6 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { Conversation, runIn } from "../conversation.js";
 import type { SubAgentInfo } from "../agents/registry.js";
-import { resetSession } from "../lifecycle.js";
 import { MAIN_AGENT_ID } from "../agents/constants.js";
 
 // The workspace is fixed when paths.ts is imported: change directory before loading the module.
@@ -17,6 +16,7 @@ fs.mkdirSync(path.join(ws, ".mikrobo", "skills", "demo"), { recursive: true });
 fs.writeFileSync(path.join(ws, ".mikrobo", "skills", "demo", "SKILL.md"), "---\ndescription: SKILL-DESCRIPTION\n---\nSKILL-BODY");
 process.chdir(ws);
 const { systemPromptFor, withRules } = await import("./context.js");
+const { resetSession } = await import("../lifecycle.js");
 const target = path.join(ws, "src", "x.ts");
 
 test("systemPromptFor: base prompt and project rules, reread on every call", () => {

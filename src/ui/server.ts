@@ -167,7 +167,7 @@ async function changeSchedule({ action, id, cadence }: any): Promise<void> {
 async function openSessionTab(session: string): Promise<Conversation> {
   const open = sessionOpenIn(session);
   if (open) return open;
-  const saved = readSession(session);
+  const saved = readSession(session, WORKSPACE);
   if (typeof saved === "string") throw new Error(saved);
   const { config } = await resumableConfig(saved);
   return sessionOpenIn(saved.id) ?? openConversation(saved.id, saved.messages, config);
@@ -282,7 +282,7 @@ export async function startUi(): Promise<{ url: string; close: () => Promise<voi
         if (req.method === "GET" && url.pathname === "/api/sessions") {
           return json(200, {
             current: conversation.sessionId,
-            sessions: listSessions().map((s) => ({ ...s, openIn: sessionOpenIn(s.id)?.tabId ?? null })),
+            sessions: listSessions(WORKSPACE).map((s) => ({ ...s, openIn: sessionOpenIn(s.id)?.tabId ?? null })),
           });
         }
         if (req.method === "GET" && url.pathname === "/api/suggestions") {

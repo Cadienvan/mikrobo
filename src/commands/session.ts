@@ -1,4 +1,5 @@
 import { listSessions, readSession } from "#agents/sessions.js";
+import { WORKSPACE } from "../tools/files/paths.js";
 import { resetSession, resumableConfig, sessionOpenIn, startNewSession } from "../lifecycle.js";
 import { Command } from "./models.js";
 
@@ -6,10 +7,10 @@ const formatDate = (iso: string) => new Date(iso).toLocaleString("en-US", { date
 
 export const session: Command = {
   name: "session",
-  description: "List the last 30 sessions, resume one in this tab or start a new one",
+  description: "List the last 30 sessions of this folder, resume one in this tab or start a new one",
   usage: "/session [id|new]",
   details: [
-    "`/session`: last 30 sessions, with hash, date and preview",
+    "`/session`: last 30 sessions opened in this folder, with hash, date and preview",
     "`/session <id>`: resumes the session in this tab (a prefix of the hash is enough), with the model and effort of its last turn; running agents are stopped",
     "`/session new`: clears the conversation and opens a new session",
   ],
@@ -19,7 +20,7 @@ export const session: Command = {
     if (arg === "new") return `New session: ${startNewSession(conversation)}`;
 
     if (arg) {
-      const resumed = readSession(arg);
+      const resumed = readSession(arg, WORKSPACE);
       if (typeof resumed === "string") return resumed;
       const { config, note } = await resumableConfig(resumed);
       const owner = sessionOpenIn(resumed.id);
@@ -28,7 +29,7 @@ export const session: Command = {
       return `Session resumed: ${resumed.id} (${resumed.messages.length} messages)${note}`;
     }
 
-    const sessions = listSessions();
+    const sessions = listSessions(WORKSPACE);
     if (!sessions.length) return "No previous sessions.";
     const rows = sessions.map((s) => {
       const open = sessionOpenIn(s.id);

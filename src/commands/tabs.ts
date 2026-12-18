@@ -1,4 +1,5 @@
 import { readSession } from "#agents/sessions.js";
+import { WORKSPACE } from "../tools/files/paths.js";
 import { conversations } from "../conversation.js";
 import { closeConversation, openConversation, resumableConfig, sessionOpenIn } from "../lifecycle.js";
 import { Command } from "./models.js";
@@ -17,7 +18,7 @@ export const tabs: Command = {
 
     if (first === "new") {
       if (!second) return `New tab ${openConversation().tabId}: switch to it in the page.`;
-      const resumed = readSession(second);
+      const resumed = readSession(second, WORKSPACE);
       if (typeof resumed === "string") return resumed;
       const { config, note } = await resumableConfig(resumed);
       const owner = sessionOpenIn(resumed.id);
