@@ -28,7 +28,7 @@
   },
   "type": "module",
   "scripts": {
-    "build": "tsc && tsc -p src/web && vite build --config src/web/vite.config.ts",
+    "build": "tsc && tsc -p src/web && vite build --config src/web/vite.config.ts && node -e \"require('fs').chmodSync('dist/index.js', 0o755)\"",
     "start": "node dist/index.js",
     "test": "npm run build && node --test --import ./dist/test-home.js \"dist/**/*.test.js\"",
     "clean": "rm -rf dist",
