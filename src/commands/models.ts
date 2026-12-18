@@ -7,6 +7,8 @@ export type Command = {
   description: string;
   usage?: string;
   details?: string[];
-  ephemeral?: boolean; // runs outside the conversation: neither the command nor its reply ends up in the session
+  // Runs outside the conversation: neither the command nor its reply ends up in the session.
+  // A function decides from the arguments (only /mcp add, which may carry secrets, is ephemeral).
+  ephemeral?: boolean | ((args: string) => boolean);
   run(args: string, ctx: CommandContext): Promise<string>;
 };

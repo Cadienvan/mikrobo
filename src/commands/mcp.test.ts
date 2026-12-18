@@ -104,8 +104,8 @@ test("/mcp reload rereads the configuration, drops vanished servers and refreshe
 
 test("/mcp: wrong arguments print the usage", async () => {
   const c = new Conversation("c8");
-  const usage = /Use `\/mcp`, `\/mcp enable <server>`/;
-  for (const input of ["/mcp enable", "/mcp enable a b", "/mcp foo", "/mcp reload extra", "/mcp tools"]) {
+  const usage = /Use `\/mcp`, `\/mcp add \[--project\]/;
+  for (const input of ["/mcp enable", "/mcp enable a b", "/mcp foo", "/mcp reload extra", "/mcp tools", "/mcp remove", "/mcp remove a --both", "/mcp remove a --user --project"]) {
     assert.match(await run(c, input), usage, input);
   }
 });
@@ -134,7 +134,8 @@ test("/rules with no files says so", { skip: ruleFileIn(USER_DIR, "x") !== null 
 
 test("/help documents /mcp and /rules", async () => {
   const help = await run(new Conversation("c11"), "/help");
-  assert.match(help, /`\/mcp \[enable\|disable\|tools\|reload\]`/);
+  assert.match(help, /`\/mcp \[add\|remove\|enable\|disable\|tools\|reload\]`/);
+  assert.match(help, /`\/mcp add \[--project\] \[-e KEY=VALUE\]\.\.\. <name> <command> \[args\.\.\.\]`/);
   assert.match(help, /`\/rules`/);
   assert.match(help, /every call asks for your approval/);
 });
@@ -146,4 +147,31 @@ test("a new session in the tab starts with no MCP servers enabled", async () => 
   assert.equal(c.mcpEnabled.size, 1);
   resetSession(c, "c12-new", []);
   assert.equal(c.mcpEnabled.size, 0);
+});
+
+test("/mcp add saves a server that can then be enabled, and /mcp remove takes it away", async () => {
+  writeServers({});
+  const c = new Conversation("c13");
+  const out = await run(c, `/mcp add -e TOKEN="a secret" added ${JSON.stringify(process.execPath)} ${JSON.stringify(SERVER)}`);
+  assert.match(out, /^Server `added` added to the user config\. Env: TOKEN\./);
+  assert.ok(!out.includes("a secret"));
+  assert.deepEqual(JSON.parse(fs.readFileSync(CONFIG_FILE, "utf-8")).mcpServers.added, { command: process.execPath, args: [SERVER], env: { TOKEN: "a secret" } });
+  assert.match(await run(c, "/mcp enable added"), /Server `added` enabled in this tab: 6 tools/);
+  assert.match(await run(c, "/mcp add added x"), /Error in \/mcp: Server `added` already exists in the user config/);
+  assert.equal(await run(c, "/mcp remove added"), "Server `added` removed from the user config.");
+  assert.equal(c.mcpEnabled.has("added"), false);
+  assert.match(await run(c, "/mcp add onlyname"), /Error in \/mcp: missing name or command\. Use `\/mcp add/);
+  assert.match(await run(c, `/mcp add a "b`), /Error in \/mcp: unclosed " quote/);
+  assert.match(await run(c, "/mcp add"), /^Use `\/mcp add/);
+});
+
+test("/mcp add never reaches the session: it runs as an ephemeral command, the others do not", async () => {
+  const { runEphemeral } = await import("./index.js");
+  const c = new Conversation("c14");
+  const reply = await runEphemeral("/mcp add -e K=hidden eph node x.js", { conversation: c });
+  assert.equal(reply?.failed, false);
+  assert.match(reply!.notice, /`eph` added/);
+  assert.equal(await runEphemeral("/mcp", { conversation: c }), null);
+  assert.equal(await runEphemeral("/mcp remove eph", { conversation: c }), null);
+  await run(c, "/mcp remove eph");
 });

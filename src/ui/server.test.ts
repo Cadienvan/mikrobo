@@ -96,3 +96,39 @@ test("the suggestions for the \"/\" menu list the commands and the skills, and n
   assert.ok(body.some((s: { name: string; kind: string }) => s.name === "setup" && s.kind === "command"));
   assert.deepEqual(body.find((s: { name: string }) => s.name === "from-the-page"), { name: "from-the-page", description: "a test skill", kind: "skill" });
 });
+
+test("the MCP endpoints add, enable and remove a server, showing only the names of env variables", async () => {
+  const tab = (await stateOf()).tabs[0].id;
+  const server = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "mcp", "test-server.js");
+  assert.equal((await call(`/api/mcp?tab=${tab}`, undefined, {})).status, 403);
+  const added = await call(`/api/mcp?tab=${tab}`, { action: "add", name: "srv", command: process.execPath, args: [server], env: { KEY: "hidden-value" } });
+  assert.equal(added.status, 200);
+  assert.match(added.body.message, /`srv` added to the user config/);
+  const row = added.body.servers.find((s: any) => s.name === "srv");
+  assert.deepEqual([row.source, row.command, row.args, row.envKeys, row.status, row.enabled], ["user", process.execPath, [server], ["KEY"], "off", false]);
+  assert.ok(!JSON.stringify(added.body).includes("hidden-value"));
+
+  const enabled = await call(`/api/mcp?tab=${tab}`, { action: "enable", name: "srv" });
+  assert.deepEqual([enabled.body.servers[0].status, enabled.body.servers[0].enabled, enabled.body.servers[0].tools], ["ready", true, 6]);
+  const disabled = await call(`/api/mcp?tab=${tab}`, { action: "disable", name: "srv" });
+  assert.equal(disabled.body.servers[0].enabled, false);
+
+  assert.match((await call(`/api/mcp?tab=${tab}`, { action: "add", name: "srv", command: "x" })).body.error, /already exists/);
+  assert.equal((await call(`/api/mcp?tab=${tab}`, { action: "add", name: "x", command: "x", args: "nope" })).body.error, "args must be a list of strings");
+  assert.equal((await call(`/api/mcp?tab=${tab}`, { action: "zap", name: "x" })).body.error, "invalid action");
+  assert.equal((await call(`/api/mcp?tab=${tab}`, { action: "remove", name: "srv", scope: "elsewhere" })).body.error, "invalid scope");
+  const removed = await call(`/api/mcp?tab=${tab}`, { action: "remove", name: "srv" });
+  assert.deepEqual(removed.body.servers, []);
+  const { mcp } = await import("../mcp/default.js");
+  await mcp.closeAll();
+});
+
+test("analytics marks which folder is this one: only its sessions can be opened from the page", async () => {
+  const { analytics } = await import("../analytics/store.js");
+  analytics().recordCall({ session: "here-s", workspace: process.cwd(), agent: "main", model: "m", input: 1, output: 1 });
+  analytics().recordCall({ session: "there-s", workspace: "/some/other/folder", agent: "main", model: "m", input: 1, output: 1 });
+  const { body } = await call("/api/analytics");
+  const here = Object.fromEntries(body.folders.map((f: any) => [f.workspace, f.here]));
+  assert.equal(here[process.cwd()], true);
+  assert.equal(here["/some/other/folder"], false);
+});

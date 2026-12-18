@@ -53,7 +53,8 @@ export async function runEphemeral(input: string, ctx: CommandContext): Promise<
   if (!input.startsWith("/")) return null;
   const { head, args } = parseInput(input);
   const command = commands[head];
-  if (!command?.ephemeral) return null;
+  const ephemeral = typeof command?.ephemeral === "function" ? command.ephemeral(args) : command?.ephemeral;
+  if (!command || !ephemeral) return null;
   try {
     return { notice: await command.run(args, ctx), failed: false };
   } catch (err: any) {

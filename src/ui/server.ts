@@ -26,6 +26,10 @@ import { schedules } from "../schedules/store.js";
 import { WORKSPACE } from "../tools/files/paths.js";
 import { USER_DIR } from "../user-dir.js";
 import { workspaceFiles } from "../mentions.js";
+import { mcpPlaces } from "../commands/mcp.js";
+import { mcp } from "../mcp/default.js";
+import { addServer, removeServer } from "../mcp/manage.js";
+import { disableServer, enableServer } from "../mcp/tools.js";
 import { pushWebInput } from "./inbox.js";
 import { serveStatic } from "./static.js";
 import { tabView } from "./tab-view.js";
@@ -150,6 +154,45 @@ async function writeConfig(body: any): Promise<string | null> {
     if (/invalid/i.test(error)) return error;
   }
   return null;
+}
+
+// What the page shows of the MCP servers: command and arguments, but only the names of env variables (values may be secrets).
+function readMcp(conversation: Conversation) {
+  const { servers, problems } = mcp.scan();
+  return {
+    servers: servers.map((s) => ({
+      name: s.name,
+      source: s.source,
+      command: s.command,
+      args: s.args,
+      envKeys: Object.keys(s.env),
+      ...mcp.info(s.name),
+      enabled: conversation.mcpEnabled.has(s.name),
+    })),
+    problems,
+  };
+}
+
+const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === "string");
+
+// Same operations as /mcp: errors reach the page as 400.
+async function changeMcp(conversation: Conversation, body: any): Promise<string> {
+  const { action, name, scope } = body ?? {};
+  if (typeof name !== "string" || !name) throw new Error("missing name");
+  if (scope !== undefined && scope !== "user" && scope !== "project") throw new Error("invalid scope");
+  if (action === "add") {
+    const { command, args = [], env = {} } = body;
+    if (typeof command !== "string" || !command.trim()) throw new Error("missing command");
+    if (!isStrings(args)) throw new Error("args must be a list of strings");
+    if (typeof env !== "object" || env === null || Array.isArray(env) || !Object.values(env).every((v) => typeof v === "string")) {
+      throw new Error("env must be an object with string values");
+    }
+    return addServer(mcpPlaces(), { name, scope: scope ?? "user", command: command.trim(), args, env });
+  }
+  if (action === "remove") return removeServer(mcpPlaces(), conversation, name, scope);
+  if (action === "enable") return `${await enableServer(conversation, mcp, name)} tools`;
+  if (action === "disable") return String(disableServer(conversation, name));
+  throw new Error("invalid action");
 }
 
 const readSchedules = () => ({ schedules: schedules.list().map((s) => ({ ...s, here: s.workspace === WORKSPACE })) });
@@ -332,13 +375,23 @@ export async function startUi(): Promise<{ url: string; close: () => Promise<voi
         }
         if (req.method === "GET" && url.pathname === "/api/analytics") {
           const range = toRange(url.searchParams.get("from") || undefined, url.searchParams.get("to") || undefined);
-          return json(200, { enabled: analytics().isEnabled(), ...analytics().report(range) });
+          const report = analytics().report(range);
+          // A session opens only in its own folder: the page offers "Open session" only for this one.
+          const folders = report.folders.map((f) => ({ ...f, here: f.workspace === WORKSPACE }));
+          return json(200, { enabled: analytics().isEnabled(), ...report, folders });
         }
         if (req.method === "POST" && url.pathname === "/api/analytics") {
           const { on } = await readJson(req);
           if (typeof on !== "boolean") return json(400, { error: "invalid value" });
           analytics().setEnabled(on);
           return json(200, { enabled: on });
+        }
+        if (req.method === "GET" && url.pathname === "/api/mcp") {
+          return json(200, readMcp(conversation));
+        }
+        if (req.method === "POST" && url.pathname === "/api/mcp") {
+          const message = await changeMcp(conversation, await readJson(req));
+          return json(200, { ...readMcp(conversation), message });
         }
         if (req.method === "POST" && url.pathname === "/api/tabs/close") {
           const { id } = await readJson(req);

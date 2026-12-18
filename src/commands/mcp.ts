@@ -1,8 +1,15 @@
+import { CONFIG_FILE } from "../user-dir.js";
+import { WORKSPACE } from "../tools/files/paths.js";
+import { splitCommandLine } from "../mcp/config.js";
 import { mcp } from "../mcp/default.js";
+import { McpPlaces, addServer, parseAddArgs, removeServer } from "../mcp/manage.js";
 import { disableServer, enableServer, refreshEnabled } from "../mcp/tools.js";
 import { Command } from "./models.js";
 
-const USAGE = "Use `/mcp`, `/mcp enable <server>`, `/mcp disable <server>`, `/mcp tools <server>` or `/mcp reload`.";
+const ADD_USAGE = "/mcp add [--project] [-e KEY=VALUE]... <name> <command> [args...]";
+const USAGE = `Use \`/mcp\`, \`${ADD_USAGE}\`, \`/mcp remove <server> [--user|--project]\`, \`/mcp enable <server>\`, \`/mcp disable <server>\`, \`/mcp tools <server>\` or \`/mcp reload\`.`;
+
+export const mcpPlaces = (): McpPlaces => ({ api: mcp, userFile: CONFIG_FILE, workspace: WORKSPACE });
 
 // As for schedules: the exact name, or a prefix matching only one.
 function findServer(prefix: string): string {
@@ -21,9 +28,11 @@ const oneLine = (text: string, max = 100): string => {
 
 export const mcpCommand: Command = {
   name: "mcp",
-  description: "Manage MCP servers: list, enable for this tab, reload the configuration",
-  usage: "/mcp [enable|disable|tools|reload]",
+  description: "Manage MCP servers: list, add, remove, enable for this tab, reload the configuration",
+  usage: "/mcp [add|remove|enable|disable|tools|reload]",
   details: [
+    `\`${ADD_USAGE}\`: adds a stdio server to the user config (or to \`.mikrobo/mcp.json\` with \`--project\`); options go before the name, everything after the command is passed to it as written; quote arguments with spaces. Example: \`/mcp add -e API_KEY=xyz files npx -y @modelcontextprotocol/server-filesystem .\``,
+    "`/mcp remove <server> [--user|--project]`: removes it from the file that defines it (the flag only when both do)",
     "`/mcp`: configured servers with source, status and whether they are enabled in this tab",
     "`/mcp enable <server>`: starts the server and brings its tools into the tab; every call asks for your approval (with \"always\" per tool, until the session ends)",
     "`/mcp disable <server>`: removes its tools from this tab; the process stays up for the other tabs",
@@ -31,13 +40,34 @@ export const mcpCommand: Command = {
     "`/mcp reload`: rereads the configuration, closes changed or removed servers and refreshes the tools of the enabled ones",
     "servers are defined in `mcpServers` of config.json in the user folder (~/.mikrobo, or MIKROBO_HOME) and in `.mikrobo/mcp.json` (the project wins by name); a server starts only with `enable` or `tools`",
   ],
+  // env values may be secrets: the command line that carries them never reaches the session log.
+  ephemeral: (args) => /^add(\s|$)/.test(args.trim()),
   async run(args, { conversation }) {
     const [action, target, ...extra] = args.trim().split(/\s+/).filter(Boolean);
+
+    if (action === "add") {
+      const tokens = splitCommandLine(args.trim().slice(action.length));
+      if (!tokens.length) return `Use \`${ADD_USAGE}\`.`;
+      let request;
+      try {
+        request = parseAddArgs(tokens);
+      } catch (err: any) {
+        throw new Error(`${err.message}. Use \`${ADD_USAGE}\`.`);
+      }
+      return addServer(mcpPlaces(), request);
+    }
+
+    if (action === "remove" && target) {
+      const flags = extra.filter((f) => f === "--user" || f === "--project");
+      if (flags.length !== extra.length || flags.length > 1) return USAGE;
+      const scope = flags[0] === "--project" ? "project" : flags[0] === "--user" ? "user" : undefined;
+      return removeServer(mcpPlaces(), conversation, target, scope);
+    }
 
     if (!action) {
       const { servers, problems } = mcp.scan();
       if (!servers.length && !problems.length) {
-        return "No MCP servers configured. Add `mcpServers` to config.json in the user folder (~/.mikrobo, or MIKROBO_HOME) or create `.mikrobo/mcp.json`.";
+        return `No MCP servers configured. Use \`${ADD_USAGE}\`, or add \`mcpServers\` to config.json in the user folder (~/.mikrobo, or MIKROBO_HOME) or to \`.mikrobo/mcp.json\`.`;
       }
       const rows = servers.map((s) => {
         const info = mcp.info(s.name);

@@ -21,6 +21,7 @@ import { SchedulesDialog } from "@/components/dialogs/schedules-dialog";
 import { AnalyticsDialog } from "@/components/dialogs/analytics-dialog";
 import { ModelsDialog } from "@/components/dialogs/models-dialog";
 import { SetupDialog } from "@/components/dialogs/setup-dialog";
+import { McpDialog } from "@/components/dialogs/mcp-dialog";
 
 export function App() {
   const { state, status, unread, tab, switchTab: rawSwitch } = useSession();
@@ -132,6 +133,7 @@ export function App() {
       <AnalyticsDialog {...dialogProps("analytics")} onSwitch={switchTab} />
       <ModelsDialog {...dialogProps("models")} />
       <SetupDialog {...dialogProps("setup")} />
+      <McpDialog {...dialogProps("mcp")} />
     </TooltipProvider>
   );
 }

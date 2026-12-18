@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { CalendarClockIcon, ChevronRightIcon, ChartColumnIcon, HistoryIcon, ServerIcon, SlidersHorizontalIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { CalendarClockIcon, ChevronRightIcon, ChartColumnIcon, HistoryIcon, PlugIcon, ServerIcon, SlidersHorizontalIcon, SquarePenIcon, XIcon } from "lucide-react";
 import { tabAttention } from "@client/attention.js";
 import { PREVIOUS_DAYS, dayLabel, previousSessions } from "@client/previous.js";
 import type { SessionsReply, SessionSummary, TabInfo } from "@client/protocol.js";
@@ -60,7 +60,7 @@ function Previous({ tabs, onSwitch }: { tabs: TabInfo[]; onSwitch: (id: string) 
   );
 }
 
-export type DialogName = "history" | "schedules" | "analytics" | "models" | "setup";
+export type DialogName = "history" | "schedules" | "analytics" | "models" | "setup" | "mcp";
 
 type Props = {
   tabs: TabInfo[];
@@ -140,7 +140,8 @@ export function SidebarContent({ tabs, activeTab, unread, onSwitch, onDialog, ex
       <Previous tabs={tabs} onSwitch={onSwitch} />
       <span className="flex-1" />
 
-      <div className="flex items-center gap-1 border-t pt-3">
+      {/* Seven actions in the 16rem column: slightly smaller buttons, so none overflows it. */}
+      <div className="flex items-center border-t pt-3 [&_[data-slot=button]]:size-8">
         <IconAction label="Session history" onClick={() => onDialog("history")}><HistoryIcon className="size-[18px]" /></IconAction>
         <IconAction label="Schedules" onClick={() => onDialog("schedules")}><CalendarClockIcon className="size-[18px]" /></IconAction>
         <IconAction label="Analytics" onClick={() => onDialog("analytics")}><ChartColumnIcon className="size-[18px]" /></IconAction>
@@ -148,6 +149,7 @@ export function SidebarContent({ tabs, activeTab, unread, onSwitch, onDialog, ex
         {extraActions}
         <IconAction label="Providers and setup" onClick={() => onDialog("setup")}><ServerIcon className="size-[18px]" /></IconAction>
         <IconAction label="Models and effort" onClick={() => onDialog("models")}><SlidersHorizontalIcon className="size-[18px]" /></IconAction>
+        <IconAction label="MCP servers" onClick={() => onDialog("mcp")}><PlugIcon className="size-[18px]" /></IconAction>
       </div>
     </nav>
   );

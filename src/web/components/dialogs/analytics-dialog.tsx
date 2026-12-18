@@ -71,13 +71,15 @@ export function AnalyticsDialog({ open, onOpenChange, onSwitch }: Props) {
               {report.folders.map((f) => (
                 <details key={f.workspace} className="rounded-lg border p-2.5">
                   <summary className="cursor-pointer font-mono">{f.workspace}</summary>
-                  <div className="mt-1 text-xs text-muted-foreground">{f.sessions.length} sessions · {usageLine(f)}</div>
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    {f.sessions.length} sessions · {usageLine(f)}{f.here ? "" : " · run MIKROBO in this folder to open its sessions"}
+                  </div>
                   <div className="mt-2 flex flex-col gap-1.5">
                     {f.sessions.map((s) => (
                       <div key={s.session} className="flex flex-wrap items-center gap-2 border-t pt-1.5">
                         <code className="font-mono">{s.session}</code>
                         <span className="flex-1 text-xs text-muted-foreground">{when(s.lastAt)} · {usageLine(s)}{s.models.length ? ` · ${s.models.join(", ")}` : ""}</span>
-                        <Button size="sm" variant="outline" onClick={() => openSession(s.session)}>Open session</Button>
+                        {f.here && <Button size="sm" variant="outline" onClick={() => openSession(s.session)}>Open session</Button>}
                       </div>
                     ))}
                   </div>

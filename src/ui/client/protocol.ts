@@ -118,9 +118,22 @@ export type AnalyticsReply = {
   enabled: boolean;
   totals: UsageTotals;
   tools: { tool: string; count: number; errors: number }[];
-  folders: FolderStats[];
+  folders: (FolderStats & { here: boolean })[];
   error?: string;
 };
+
+export type McpServerInfo = {
+  name: string;
+  source: "user" | "project";
+  command: string;
+  args: string[];
+  envKeys: string[];
+  status: "off" | "starting" | "ready" | "error";
+  error?: string;
+  tools?: number;
+  enabled: boolean;
+};
+export type McpReply = { servers: McpServerInfo[]; problems: string[]; message?: string; error?: string };
 
 export type ProviderInfo = {
   id: string;
