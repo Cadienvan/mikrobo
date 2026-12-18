@@ -25,15 +25,22 @@ export function newSession(workspace: string): string {
   return id;
 }
 
-// Sessions saved before the workspace was recorded have none: they belong to no folder.
-function sessionWorkspace(id: string): string | undefined {
+function readMeta(id: string): Record<string, unknown> {
   try {
     const meta = JSON.parse(fs.readFileSync(metaFile(id), "utf-8"));
-    return typeof meta?.workspace === "string" ? meta.workspace : undefined;
+    return meta && typeof meta === "object" ? meta : {};
   } catch {
-    return undefined;
+    return {};
   }
 }
+
+// Sessions saved before the workspace was recorded have none: they belong to no folder.
+function sessionWorkspace(id: string): string | undefined {
+  const { workspace } = readMeta(id);
+  return typeof workspace === "string" ? workspace : undefined;
+}
+
+const isArchived = (id: string): boolean => readMeta(id).archived === true;
 
 const idsIn = (workspace: string): string[] =>
   fs.existsSync(SESSIONS_DIR)
@@ -59,6 +66,7 @@ const isMainTurn = (e: any, kind: "user" | "assistant") =>
 export function listSessions(workspace: string): SessionInfo[] {
   const sessions: SessionInfo[] = [];
   for (const id of idsIn(workspace)) {
+    if (isArchived(id)) continue;
     const events = readEvents(id);
     const users = events.filter((e) => isMainTurn(e, "user"));
     if (!users.length) continue;
@@ -98,4 +106,24 @@ export function readSession(prefix: string, workspace: string): SavedSession | s
     }
   }
   return { id, messages, config };
+}
+
+// The exact id of one of the workspace's sessions, or undefined: archive and delete take no prefix.
+const ownId = (id: string, workspace: string): string | undefined => (idsIn(workspace).includes(id) ? id : undefined);
+
+// Archiving only hides the session from the lists: its log stays, and /session <id> still opens it.
+export function archiveSession(id: string, workspace: string): boolean {
+  const own = ownId(id, workspace);
+  if (!own) return false;
+  fs.writeFileSync(metaFile(own), JSON.stringify({ ...readMeta(own), archived: true }));
+  return true;
+}
+
+// Deleting removes the log (the transcript) and its metadata: the session cannot be opened again.
+export function deleteSession(id: string, workspace: string): boolean {
+  const own = ownId(id, workspace);
+  if (!own) return false;
+  fs.rmSync(sessionFile(own), { force: true });
+  fs.rmSync(metaFile(own), { force: true });
+  return true;
 }

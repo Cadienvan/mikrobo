@@ -9,7 +9,7 @@ import { findModel, listCatalog, modelIssue, scanProviders } from "../agents/cat
 import { loadProviders, locate } from "../providers/registry.js";
 import { applyTier, getEffort, getModel, matchingTier, setModel } from "../agents/model.js";
 import { isActive, killSubAgent } from "../agents/registry.js";
-import { listSessions, readSession, sessionFile } from "../agents/sessions.js";
+import { archiveSession, deleteSession, listSessions, readSession, sessionFile } from "../agents/sessions.js";
 import { contextUsage } from "../agents/usage.js";
 import { Conversation, conversations, current, findConversation, runIn } from "../conversation.js";
 import { answerQuestion, openQuestions } from "../questions.js";
@@ -21,7 +21,7 @@ import { TIERS, Tier, loadConfig, setTierConfig, tierPreset } from "../config.js
 import { describeSetup, needsSetup, removeProvider, saveProvider } from "../setup.js";
 import { isNetworkOn, setNetwork } from "../network.js";
 import { toRange } from "../analytics/range.js";
-import { analytics } from "../analytics/store.js";
+import { analytics, safely } from "../analytics/store.js";
 import { schedules } from "../schedules/store.js";
 import { WORKSPACE } from "../tools/files/paths.js";
 import { USER_DIR } from "../user-dir.js";
@@ -327,6 +327,16 @@ export async function startUi(): Promise<{ url: string; close: () => Promise<voi
             current: conversation.sessionId,
             sessions: listSessions(WORKSPACE).map((s) => ({ ...s, openIn: sessionOpenIn(s.id)?.tabId ?? null })),
           });
+        }
+        if (req.method === "POST" && (url.pathname === "/api/sessions/archive" || url.pathname === "/api/sessions/delete")) {
+          const { id } = await readJson(req);
+          if (typeof id !== "string" || !id) return json(400, { error: "missing id" });
+          // A session a tab shows is in use: close the tab first.
+          if (sessionOpenIn(id)) return json(409, { error: "the session is open in a tab: close it first" });
+          if (url.pathname.endsWith("/archive")) return json(200, { ok: archiveSession(id, WORKSPACE) });
+          const ok = deleteSession(id, WORKSPACE);
+          if (ok) safely((store) => store.forgetSession(WORKSPACE, id));
+          return json(200, { ok });
         }
         if (req.method === "GET" && url.pathname === "/api/suggestions") {
           return json(200, suggestions(USER_DIR, WORKSPACE));

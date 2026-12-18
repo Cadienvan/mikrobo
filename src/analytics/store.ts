@@ -82,6 +82,13 @@ export function createStore(file: string) {
         .run(now, r.session, r.workspace, r.agent, r.tool, r.ok ? 1 : 0);
     },
 
+    // A deleted session leaves no trace: its calls go from the totals too.
+    forgetSession(workspace: string, session: string): void {
+      const conn = open();
+      conn.prepare("DELETE FROM calls WHERE workspace = ? AND session = ?").run(workspace, session);
+      conn.prepare("DELETE FROM tool_calls WHERE workspace = ? AND session = ?").run(workspace, session);
+    },
+
     report(range: Range = {}): Report {
       const conn = open();
       const w = where(range);

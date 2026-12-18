@@ -23,6 +23,7 @@ export function describeTool(name: string, a: Record<string, unknown>): string {
     case "skill_create": return `Create skill ${str(a.name)}`;
     case "skill_update": return `Update skill ${str(a.name)}`;
     case "skill_delete": return `Delete skill ${str(a.name)}`;
+    case "skill_list": return "List skills";
     case "web_fetch": return `Web: ${clip(str(a.url), 90)}`;
     case "question": return `Question: ${clip(str(a.text), 90)}`;
     case "sleep": return `Sleep ${str(a.seconds)}s`;

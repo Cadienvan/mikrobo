@@ -93,7 +93,7 @@ Moving from an earlier version: `mv mikrobo.config.json ~/.mikrobo/config.json` 
 - `web_fetch`, approved per domain, public addresses only
 - `question`: the agent asks you something and waits (main only: a sub-agent's questions go to main, which answers from what you already said or asks you)
 - `todo_set`: a per-agent task list with a progress bar in the page
-- `skill_load`, `skill_create` (writes a `SKILL.md`, with any supporting files such as scripts, in the right place after your approval, which shows every file), `skill_update` (changes one passage, the whole instructions or the description of an existing skill, after your approval), `skill_delete`, `sleep`
+- `skill_load`, `skill_create` (writes a `SKILL.md`, with any supporting files such as scripts, in the right place after your approval, which shows every file), `skill_update` (changes one passage, the whole instructions or the description of an existing skill, after your approval), `skill_delete`, `skill_list` (lists the skills that exist now, with scope and folder, e.g. before deleting several), `sleep`
 - Sub-agents: `agent_spawn`, `agent_send`, `agent_list`, `agent_reopen`, `agent_kill`, each on the model of the tier the main agent picks
 
 **Commands** (type `/help` in the page): `/model`, `/effort`, `/agents`, `/tabs`, `/session`, `/clear`, `/schedule`, `/context`, `/network`, `/skills`, `/mcp`, `/rules`, `/analytics`.
@@ -101,7 +101,7 @@ Moving from an earlier version: `mv mikrobo.config.json ~/.mikrobo/config.json` 
 **Other pieces**
 
 - **Tabs**: parallel conversations, each with its own loop, approvals and sub-agents.
-- **Sessions**: every conversation is a JSONL log you can reopen. The sidebar lists under "Previous" the sessions of the last 7 days that no tab shows.
+- **Sessions**: every conversation is a JSONL log you can reopen. The sidebar lists under "Previous" the sessions of the last 7 days that no tab shows; beside each, after a confirmation, Archive hides it from the page (its log stays, `/session <id>` still opens it) and Delete removes its log and its usage in Analytics for good. Session history offers the same for every session no tab shows.
 - **Long conversations**: the page holds the newest part and loads older parts while you scroll up. Hovering near the right edge (or scrolling) shows the first words of your messages: click one to go there.
 - **@ mentions**: typing `@` in the message box suggests the workspace's files; the paths you mention are pointed out to the model.
 - **Schedules**: `/schedule` runs a prompt on a cron, an interval (`5m`, `3h`, `2mo`) or at a date, in a new tab, as long as MIKROBO is running in that folder.

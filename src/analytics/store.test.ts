@@ -106,3 +106,16 @@ test("two stores on the same file see each other's writes (several processes sha
   store.close();
   other.close();
 });
+
+test("forgetSession removes only that session's calls and tool calls", () => {
+  const { store } = tempStore();
+  store.recordCall(call(), T0);
+  store.recordTool(tool(), T0);
+  store.recordCall(call({ session: "s2" }), T0);
+  store.recordCall(call({ workspace: "/w/b" }), T0);
+  store.forgetSession("/w/a", "s1");
+  const report = store.report();
+  assert.equal(report.totals.calls, 2);
+  assert.equal(report.totals.toolCalls, 0);
+  store.close();
+});

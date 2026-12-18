@@ -8,6 +8,7 @@ import runCode from './run-code/index.js';
 import skill from './skill/index.js';
 import skillCreate from './skill/create.js';
 import skillDelete from './skill/delete.js';
+import skillList from './skill/list.js';
 import skillUpdate from './skill/update.js';
 import sleep from './sleep/index.js';
 import todo from './todo/index.js';
@@ -21,6 +22,7 @@ export default {
   sleep,
   todo_set: todo,
   skill_load: skill,
+  skill_list: skillList,
   skill_create: skillCreate,
   skill_update: skillUpdate,
   skill_delete: skillDelete,

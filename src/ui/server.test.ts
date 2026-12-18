@@ -132,3 +132,26 @@ test("analytics marks which folder is this one: only its sessions can be opened 
   assert.equal(here[process.cwd()], true);
   assert.equal(here["/some/other/folder"], false);
 });
+
+test("a session no tab shows can be archived or deleted; the one a tab shows is refused", async () => {
+  const { newSession, sessionFile } = await import("../agents/sessions.js");
+  const { WORKSPACE } = await import("../tools/files/paths.js");
+  const say = (id: string) => fs.appendFileSync(sessionFile(id), JSON.stringify({ ts: new Date().toISOString(), agent: "main", kind: "user", text: "hi" }) + "\n");
+  const archived = newSession(WORKSPACE);
+  const deleted = newSession(WORKSPACE);
+  say(archived);
+  say(deleted);
+  const listed = async () => (await call("/api/sessions")).body.sessions.map((s: { id: string }) => s.id);
+  assert.ok((await listed()).includes(archived));
+
+  assert.deepEqual((await call("/api/sessions/archive", { id: archived })).body, { ok: true });
+  assert.deepEqual((await call("/api/sessions/delete", { id: deleted })).body, { ok: true });
+  assert.ok(!(await listed()).includes(archived));
+  assert.ok(!(await listed()).includes(deleted));
+  assert.ok(fs.existsSync(sessionFile(archived)) && !fs.existsSync(sessionFile(deleted)));
+
+  const open = (await stateOf()).tabs[0].session;
+  assert.equal((await call("/api/sessions/delete", { id: open })).status, 409);
+  assert.ok(fs.existsSync(sessionFile(open)));
+  assert.equal((await call("/api/sessions/archive", { id: "x" }, {})).status, 403);
+});

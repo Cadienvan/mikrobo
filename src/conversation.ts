@@ -27,7 +27,7 @@ export const SYSTEM_PROMPT =
   "If a command fails with \"Operation not permitted\" because of the sandbox (credentials, a write outside the workspace, network off) " +
   "and it is really needed, retry it with unsandboxed true and a reason: the user is asked to approve that run on its own. " +
   "Never start unsandboxed, never use it for a failure that has another cause, and tell the user what the command does and why. " +
-  "Skills: skill_create makes a new one, with its supporting files (scripts, templates) in the same call; skill_update changes an existing one, skill_delete removes one. " +
+  "Skills: skill_create makes a new one, with its supporting files (scripts, templates) in the same call; skill_update changes an existing one, skill_delete removes one, skill_list lists those that exist now. " +
   "Never write a SKILL.md by hand. " +
   "When the user asks to change something that exists (a skill, a file), change that one: do not propose a new one instead. " +
   "web_fetch reads a public web page given its URL, after the domain is approved: hand it to a sub-agent if the page is long, " +

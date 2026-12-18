@@ -50,3 +50,11 @@ test("skill_load: body, folder and supporting files; error for an unknown one", 
   assert.match(out, /A skill is not a tool: there is nothing to call to run it/, "the model is told to carry it out, not to look for a way to run it");
   await assert.rejects(tools.skill_load.exec({ name: "nope" }, { agentId: "main", signal }), /Unknown skill: "nope"\. Available: demo/);
 });
+
+test("skill_list: lists the skills with scope, description and folder, and the problems", async () => {
+  const signal = new AbortController().signal;
+  const out = await tools.skill_list.exec({}, { agentId: "main", signal });
+  assert.match(out, /^\d+ skills?:/);
+  assert.ok(out.includes(`- demo · project · does a demo\n  folder: ${path.join(ws, ".mikrobo/skills/demo")}`));
+  assert.match(out, /Problems:\n- project\/broken: missing description/);
+});
