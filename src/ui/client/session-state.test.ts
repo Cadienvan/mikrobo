@@ -186,3 +186,17 @@ test("state normalizes tabs from an older server", () => {
   const [tab] = s.server!.tabs;
   assert.deepEqual([tab.approvals, tab.questions, tab.error], [2, 0, null]);
 });
+
+test("a tool call keeps when it started and how long it took, from its own call to its own result", () => {
+  const s = run(
+    ev("main", "tool", "bash", { ts: "2026-01-01T00:00:00.000Z", data: { call: "c1", args: {} } }),
+    ev("main", "tool", "read_file", { ts: "2026-01-01T00:00:01.000Z", data: { call: "c2", args: {} } }),
+    ev("main", "tool_result", "ok", { ts: "2026-01-01T00:00:01.500Z", data: { call: "c2" } }),
+    ev("main", "tool_result", "ok", { ts: "2026-01-01T00:00:12.000Z", data: { call: "c1" } }),
+  );
+  const [bash, read] = s.main;
+  assert.ok(bash.kind === "tool" && read.kind === "tool");
+  assert.deepEqual([bash.startedAt, bash.ms, read.ms], ["2026-01-01T00:00:00.000Z", 12000, 500]);
+  const pending = run(ev("main", "tool", "bash", { data: { call: "c9", args: {} } })).main[0];
+  assert.ok(pending.kind === "tool" && pending.ms === null);
+});

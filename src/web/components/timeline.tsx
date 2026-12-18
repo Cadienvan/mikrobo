@@ -1,8 +1,11 @@
-import { memo, useState } from "react";
-import { ChevronRightIcon, TriangleAlertIcon } from "lucide-react";
+import { memo, useEffect, useMemo, useState } from "react";
+import { ChevronDownIcon, ChevronRightIcon, ListChecksIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
+import { formatDuration, groupChains, type Chain } from "@client/chains.js";
+import { describeTool } from "@client/tools.js";
 import type { TimelineItem } from "@client/session-state.js";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { CopyButton } from "./copy-button";
 import { Markdown } from "./markdown";
 import { Reasoning } from "./reasoning";
@@ -74,12 +77,36 @@ export const ItemView = memo(function ItemView({ item }: { item: TimelineItem })
   }
 });
 
+function ChainView({ chain }: { chain: Chain }) {
+  const [open, setOpen] = useState(chain.failed);
+  useEffect(() => {
+    if (chain.failed) setOpen(true);
+  }, [chain.failed]);
+  const last = chain.tools[chain.tools.length - 1];
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className="overflow-hidden rounded-xl border bg-card">
+      <CollapsibleTrigger className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left hover:bg-accent/50">
+        <ListChecksIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="font-medium">{chain.tools.length} tool calls</span>
+        <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">{last.args ? describeTool(last.name, last.args) : last.raw}</span>
+        {!chain.running && <span className="font-mono text-xs text-muted-foreground">{formatDuration(chain.ms)}</span>}
+        {chain.running ? <Loader2Icon className="size-4 animate-spin text-working" aria-label="Running" /> : chain.failed ? <Badge variant="destructive">error</Badge> : <Badge variant="success">✓</Badge>}
+        <ChevronDownIcon className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="flex flex-col gap-3 border-t px-3 py-3">
+        {chain.items.map((item) => <ItemView key={item.id} item={item} />)}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 type Props = { items: TimelineItem[]; partial?: string; reasoning?: string; thinking: boolean; thinkingSince?: string | null };
 
 export function Timeline({ items, partial, reasoning, thinking, thinkingSince }: Props) {
+  const rows = useMemo(() => groupChains(items), [items]);
   return (
     <>
-      {items.map((item) => <ItemView key={item.id} item={item} />)}
+      {rows.map((row) => (row.kind === "chain" ? <ChainView key={`chain-${row.id}`} chain={row} /> : <ItemView key={row.id} item={row} />))}
       {thinking && !partial && <Reasoning text={reasoning ?? ""} seconds={null} since={thinkingSince} live />}
       {partial && <Markdown text={partial} />}
     </>

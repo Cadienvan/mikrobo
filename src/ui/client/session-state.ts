@@ -5,7 +5,7 @@ export const FINISHED_STATUSES = ["finished", "error", "killed"];
 
 export type TimelineItem =
   | { kind: "message"; id: number; role: "user" | "assistant" | "command"; text: string }
-  | { kind: "tool"; id: number; name: string; args: Record<string, unknown> | null; raw: string; result: { text: string; error: boolean } | null }
+  | { kind: "tool"; id: number; name: string; args: Record<string, unknown> | null; raw: string; startedAt: string; ms: number | null; result: { text: string; error: boolean } | null }
   | { kind: "note"; id: number; text: string }
   | { kind: "message-note"; id: number; label: string; text: string }
   | { kind: "answer"; id: number; agent: string; question: string; text: string; via: string | null }
@@ -195,7 +195,8 @@ class Draft {
       const list = this.list(where.owner);
       const item = list[where.index];
       if (item?.kind !== "tool") return;
-      list[where.index] = { ...item, result: { text: e.text, error: Boolean(data.error) } };
+      const ms = Date.parse(e.ts) - Date.parse(item.startedAt);
+      list[where.index] = { ...item, ms: Number.isFinite(ms) ? Math.max(0, ms) : null, result: { text: e.text, error: Boolean(data.error) } };
       return;
     }
     if (e.kind === "config") return;
@@ -233,7 +234,7 @@ class Draft {
     if (e.kind === "tool") {
       const call = data.call;
       const args = data.args && typeof data.args === "object" ? (data.args as Record<string, unknown>) : {};
-      const index = this.push(owner, { kind: "tool", name: e.text, args: call ? args : null, raw: e.text, result: null });
+      const index = this.push(owner, { kind: "tool", name: e.text, args: call ? args : null, raw: e.text, startedAt: e.ts, ms: null, result: null });
       if (call) this.toolIndex()[`${e.agent}:${String(call)}`] = { owner, index };
       return;
     }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { BotIcon, ChevronDownIcon, CircleHelpIcon, FilePenIcon, FilePlusIcon, FileTextIcon, GlobeIcon, Loader2Icon, SearchIcon, SquareTerminalIcon, Trash2Icon, WrenchIcon, type LucideIcon } from "lucide-react";
 import { bashExit, describeTool, toolKind, type ToolKind } from "@client/tools.js";
+import { formatDuration } from "@client/chains.js";
 import { editView, type EditView } from "@client/diff.js";
 import type { TimelineItem } from "@client/session-state.js";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -64,6 +65,7 @@ export function ToolCard({ item }: { item: ToolItem }) {
         {view?.mode === "diff" && (
           <span className="font-mono text-xs"><span className="text-success">+{view.added}</span> <span className="text-destructive">−{view.removed}</span></span>
         )}
+        {item.ms !== null && <span className="font-mono text-xs text-muted-foreground">{formatDuration(item.ms)}</span>}
         {!item.result ? (
           <Loader2Icon className="size-4 animate-spin text-working" aria-label="Running" />
         ) : exit ? (
