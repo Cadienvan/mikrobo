@@ -68,6 +68,32 @@ test("leaving the sandbox is refused where there is none", { skip: darwin }, asy
   await assert.rejects(bash("echo hi", true), /no sandbox/);
 });
 
+test("the profile closes .git itself, .git/hooks and .git/config to writing", () => {
+  for (const network of [false, true]) {
+    const p = profile(network);
+    assert.match(p, /\(literal \(string-append \(param "WORKSPACE"\) "\/\.git"\)\)/);
+    assert.match(p, /\(subpath \(string-append \(param "WORKSPACE"\) "\/\.git\/hooks"\)\)/);
+    assert.match(p, /\(literal \(string-append \(param "WORKSPACE"\) "\/\.git\/config"\)\)/);
+  }
+});
+
+test("a sandboxed command cannot rename or replace .git, nor touch its hooks and config, but can write inside it", { skip: !seatbelt }, async () => {
+  fs.mkdirSync(path.join(ws, ".git", "hooks"), { recursive: true });
+  fs.writeFileSync(path.join(ws, ".git", "config"), "[core]\n");
+  try {
+    assert.match(await bash("echo x > .git/hooks/pre-commit"), /Operation not permitted/);
+    assert.match(await bash("echo x >> .git/config"), /Operation not permitted/);
+    assert.match(await bash("mv .git .git_old"), /Operation not permitted/);
+    assert.equal(fs.statSync(path.join(ws, ".git")).isDirectory(), true, ".git is still the folder");
+    assert.equal(fs.existsSync(path.join(ws, ".git_old")), false);
+    assert.match(await bash("rm -rf .git; echo 'gitdir: elsewhere' > .git"), /Operation not permitted/);
+    assert.equal(fs.statSync(path.join(ws, ".git")).isDirectory(), true, ".git was not replaced by a file");
+    assert.match(await bash("echo ref > .git/probe && cat .git/probe"), /exit code: 0/);
+  } finally {
+    fs.rmSync(path.join(ws, ".git"), { recursive: true, force: true });
+  }
+});
+
 test("the profile keeps commands out of MIKROBO's own folder, for reading and writing, with or without network", () => {
   for (const network of [false, true]) {
     assert.match(profile(network), /\(deny file-read\* file-write\*\s+\(subpath \(param "USER_DIR"\)\)\)/);

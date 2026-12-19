@@ -33,6 +33,9 @@ const DENIED_SERVICES = [
 
 // Seatbelt (macOS), later rules win: writes only in workspace, temp and npm cache
 // (except .git/hooks and .git/config); no reading of credentials and .env; signals only to its own processes.
+// The .git entry itself is not writable either: otherwise a command could rename .git, put a ".git" file
+// pointing to the renamed folder and edit its config, which no rule covers, and git outside the sandbox
+// would run what that config names. Writing inside .git (objects, refs, index) stays allowed.
 export function profile(network: boolean): string {
   const secrets = SECRET_PATHS.map((p) => `(subpath (string-append (param "HOME") "/${p}"))`).join("\n  ");
   const services = DENIED_SERVICES.map((s) => `(global-name "${s}")`).join("\n  ");
@@ -47,6 +50,7 @@ export function profile(network: boolean): string {
   (literal "/dev/null")
   (literal "/dev/dtracehelper"))
 (deny file-write*
+  (literal (string-append (param "WORKSPACE") "/.git"))
   (subpath (string-append (param "WORKSPACE") "/.git/hooks"))
   (literal (string-append (param "WORKSPACE") "/.git/config")))
 (deny file-read*
