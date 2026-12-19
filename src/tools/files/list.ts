@@ -3,7 +3,7 @@ import { defineTool } from "#tools/models.js";
 import { authorize, denial } from "#permissions.js";
 import * as nodePath from "node:path";
 import { USER_DIR } from "../../user-dir.js";
-import { assertNotUserFolder, resolvePath } from "./paths.js";
+import { assertInsideWorkspace, assertNotUserFolder, resolvePath } from "./paths.js";
 import { withRules } from "../../rules/context.js";
 import { RULES_TOOL_NOTE } from "../../rules/rules.js";
 
@@ -40,6 +40,7 @@ export default defineTool({
   exec: async ({ path = ".", depth = DEFAULT_DEPTH }, { agentId, signal }) => {
     const out: string[] = [];
     const target = resolvePath(path);
+    await assertInsideWorkspace(target);
     await assertNotUserFolder(target);
     const decision = await authorize({ agentId, signal, action: "read", tool: "list_files", path });
     if (!decision.allow) return denial(decision);

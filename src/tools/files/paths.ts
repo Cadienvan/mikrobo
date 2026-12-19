@@ -32,3 +32,12 @@ export async function isUserFolder(target: string, followFinal = true): Promise<
 export async function assertNotUserFolder(target: string): Promise<void> {
   if (await isUserFolder(target)) throw new Error("That is MIKROBO's own folder (settings, API keys, history): it is not available to tools");
 }
+
+// The workspace is the folder the conversation started from: tools must not read or change what is outside it.
+// The real path is used, so a symlink inside the workspace pointing outside is caught too.
+export async function assertInsideWorkspace(target: string): Promise<string> {
+  const root = await fs.realpath(WORKSPACE);
+  const real = await resolveReal(target, true);
+  if (real !== root && !isInside(root, real)) throw new Error(`"${target}" is outside the workspace`);
+  return real;
+}
