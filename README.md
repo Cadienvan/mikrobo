@@ -1,5 +1,7 @@
 # MIKROBO
 
+![MIKROBO UI](example.png)
+
 A small coding agent harness. It talks to local models through [Ollama](https://ollama.com) and to any server that speaks the OpenAI or the Anthropic API, works in the folder you start it from, and talks to you through a web page on `127.0.0.1`.
 
 MIKROBO is a study project, not a product. I wrote it to understand the effort and the quality behind the tools developers now take for granted every day: the loop is the easy part, and almost everything else is not. I would not use it in production, and you should not either. Read it, run it, break it, borrow what you like.
